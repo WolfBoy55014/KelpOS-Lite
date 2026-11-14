@@ -143,6 +143,7 @@ static const char *extract_mount_path(const char* virtual_path, uint8_t* mount_i
     return p; // Keep the trailing '/'
 }
 
+// TODO: Make automount optional with macro toggle
 // non-blocking sibling to mount
 kelp_error_t kelp_fs_device_connected(uint8_t device_id) {
     uint16_t channel_id = 0;
