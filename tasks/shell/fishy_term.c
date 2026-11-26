@@ -1,0 +1,287 @@
+//
+// Created by wolfboy on 11/21/26.
+//
+
+#include "error_codes.h"
+#include "fishy_term.h"
+
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "scheduler.h"
+#include "hardware/gpio.h"
+
+static kelp_error_t move_start_next_row(fishy_term_t* term) {
+    FAIL_IF_NULL(term);
+
+    // determine which row we are in
+    uint32_t row = term->cursor_pose / term->width;
+
+    // set cursor to start of next row
+    term->cursor_pose = ++row * term->width;
+    return KELP_OK;
+}
+
+static char16_t utf8_to_char16(const char** utf8) {
+    const uint8_t* s = (const uint8_t *) (*utf8);
+    if (!*s) return 0;
+
+    if (s[0] <= 0x7F) {
+        *utf8 += 1;
+        return s[0];
+    }
+    if ((s[0] & 0xE0) == 0xC0 && (s[1] & 0xC0) == 0x80) {
+        *utf8 += 2;
+        return ((s[0] & 0x1F) << 6) | (s[1] & 0x3F);
+    }
+    if ((s[0] & 0xF0) == 0xE0 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80) {
+        *utf8 += 3;
+        return ((s[0] & 0x0F) << 12) | ((s[1] & 0x3F) << 6) | (s[2] & 0x3F);
+    }
+
+    *utf8 += 1; // invalid sequence
+    return 0xFFFD;
+}
+
+static void char16_t_to_utf8(char16_t ch, uint8_t* utf8, uint32_t* len) {
+    uint32_t l = 0;
+
+    if (ch <= 0x7F) {
+        utf8[l++] = (uint8_t) ch;
+    } else if (ch <= 0x7FF) {
+        utf8[l++] = (uint8_t) (0xC0 | ((ch >> 6) & 0x1F));
+        utf8[l++] = (uint8_t) (0x80 | (ch & 0x3F));
+    } else {
+        utf8[l++] = (uint8_t) (0xE0 | ((ch >> 12) & 0x0F));
+        utf8[l++] = (uint8_t) (0x80 | ((ch >> 6) & 0x3F));
+        utf8[l++] = (uint8_t) (0x80 | (ch & 0x3F));
+    }
+
+    *len = l;
+}
+
+static void put_char(fishy_term_t* term, char16_t c) {
+    switch (c) {
+        case u'\0':
+            break;
+        case u'\n':
+            move_start_next_row(term);
+            break;
+        case u'\r':
+            term->cursor_pose = term->cursor_pose - (term->cursor_pose % term->width);
+            break;
+        case u'\t':
+            // two spaced per tab
+            term->buffer[term->cursor_pose++] = u' ';
+            term->buffer[term->cursor_pose++] = u' ';
+            break;
+        case u'\b':
+            if (term->cursor_pose > 0) {
+                term->cursor_pose--;
+            }
+            break;
+        default:
+            term->buffer[term->cursor_pose++] = c;
+            break;
+    }
+}
+
+static uint32_t hash_row(fishy_term_t* term, uint32_t row) {
+    uint32_t hash = 0;
+    uint32_t* row_buffer = (uint32_t*)&term->buffer[row * term->width];
+    for (uint32_t i = 0; i < term->width / 2; i++) {
+        hash = (hash * 31) + row_buffer[i];
+    }
+    return hash;
+}
+
+static kelp_error_t set_size(fishy_term_t* term, uint32_t width, uint32_t height) {
+    FAIL_IF_NULL(term);
+
+    if (width < 20 || height < 6) {
+        return KELP_TOO_SMALL;
+    }
+
+    if (width % 2 != 0 || height % 2 != 0) {
+        return KELP_PROTOCOL;
+    }
+
+    term->width = width;
+    term->height = height;
+
+    if (term->buffer != NULL) {
+        free(term->buffer);
+    }
+
+    if (term->hash_buffer != NULL) {
+        free(term->hash_buffer);
+    }
+
+    // align buffer to 32 bytes to optimize hashing and scrolling (DMA)
+    uint32_t buffer_size = width * height;
+    term->buffer = (char16_t*)aligned_alloc(32, buffer_size * sizeof(char16_t));
+    if (!term->buffer) {
+        return KELP_MEMORY;
+    }
+
+    term->hash_buffer = (uint32_t*)aligned_alloc(32, height * sizeof(uint32_t));
+    if (!term->hash_buffer) {
+        free(term->buffer);
+        return KELP_MEMORY;
+    }
+
+    term->buffer_size = buffer_size;
+    term->cursor_pose = 0;
+
+    for (uint32_t i = 0; i < term->buffer_size; i++) {
+        term->buffer[i] = 0x0020; // [SPACE]
+    }
+
+    return KELP_OK;
+}
+
+kelp_error_t fishy_term_init(fishy_term_t* term) {
+    FAIL_IF_NULL(term);
+    if (term->interface_type == FISHY_INTERFACE_SERIAL) {
+        FAIL_IF_NULL(term->serial_putchar);
+    }
+    if (term->interface_type == FISHY_INTERFACE_DISPLAY) {
+        FAIL_IF_NULL(term->display_putchar);
+    }
+
+    term->buffer = NULL;
+    term->hash_buffer = NULL;
+    term->printf_buffer_size = 512;
+    term->printf_buffer = malloc(term->printf_buffer_size);
+
+    if (!term->printf_buffer) {
+        return KELP_MEMORY;
+    }
+
+    return set_size(term, 80, 24);
+}
+
+kelp_error_t fishy_term_deinit(fishy_term_t* term) {
+    FAIL_IF_NULL(term);
+
+    free(term->buffer);
+    free(term->hash_buffer);
+    free(term->printf_buffer);
+
+    term->buffer = NULL;
+    term->hash_buffer = NULL;
+    term->printf_buffer = NULL;
+
+    return KELP_OK;
+}
+
+kelp_error_t fishy_term_resize(fishy_term_t* term, uint32_t width, uint32_t height) {
+    return set_size(term, width, height);
+}
+
+kelp_error_t fishy_term_move(fishy_term_t* term, uint32_t x, uint32_t y) {
+    FAIL_IF_NULL(term);
+
+    if (x >= term->width || y >= term->height) {
+        return KELP_PROTOCOL;
+    }
+
+    term->cursor_pose = x + y * term->width;
+    return KELP_OK;
+}
+
+kelp_error_t fishy_term_flush(fishy_term_t* term) {
+    FAIL_IF_NULL(term);
+
+    if (term->interface_type == FISHY_INTERFACE_SERIAL) {
+        for (uint32_t i = 0; i < term->height; i++) {
+            term->serial_putchar(0x1B);
+            term->serial_putchar(0x4D); // go up one line
+        }
+
+        for (uint32_t i = 0; i < term->height; i++) {
+
+            uint32_t current_row_hash = hash_row(term, i);
+            if (current_row_hash != term->hash_buffer[i]) {
+                term->hash_buffer[i] = current_row_hash;
+
+                for (uint32_t j = 0; j < term->width; j++) {
+                    uint8_t utf8[3];
+                    uint32_t len;
+                    char16_t_to_utf8(term->buffer[i * term->width + j], utf8, &len);
+                    for (uint32_t k = 0; k < len; k++) {
+                        term->serial_putchar(utf8[k]);
+                    }
+                }
+            }
+
+            term->serial_putchar('\n');
+        }
+    }
+
+    term->cursor_pose = 0;
+    return KELP_OK;
+}
+
+kelp_error_t fishy_term_putchar(fishy_term_t* term, char16_t c) {
+    FAIL_IF_NULL(term);
+
+    put_char(term, c);
+
+    return KELP_OK;
+}
+
+kelp_error_t fishy_term_move_putchar(fishy_term_t* term, char16_t c, uint32_t x, uint32_t y) {
+    FAIL_IF_NULL(term);
+
+    kelp_error_t error = fishy_term_move(term, x, y);
+    KELP_RETURN_ON_ERROR(error);
+    error = fishy_term_putchar(term, c);
+    return error;
+}
+
+kelp_error_t fishy_term_getchar(fishy_term_t* term, char16_t* c, uint32_t x, uint32_t y) {
+    FAIL_IF_NULL(term);
+
+    *c = term->buffer[y * term->width + x];
+    return KELP_OK;
+}
+
+kelp_error_t fishy_term_print(fishy_term_t* term, char16_t* str, uint32_t len) {
+    FAIL_IF_NULL(term);
+
+    // TODO: don't split in middle of word
+
+    for (uint32_t i = 0; i < len; i++) {
+        if (term->cursor_pose + i >= term->buffer_size) {
+            break;
+        }
+
+        put_char(term, str[i]);
+    }
+
+    return KELP_OK;
+}
+
+kelp_error_t fishy_term_printf(fishy_term_t* term, char* format, ...) {
+    va_list args;
+
+    char* str = term->printf_buffer;
+
+    va_start(args, format);
+    int32_t length = vsnprintf(str, term->printf_buffer_size, format, args);
+    va_end(args);
+
+    if (length > 0) {
+        const char* s = str;
+        for (uint32_t i = 0; i < length; i++) {
+            char16_t c = utf8_to_char16(&s);
+            put_char(term, c);
+        }
+    }
+
+    return KELP_OK;
+}

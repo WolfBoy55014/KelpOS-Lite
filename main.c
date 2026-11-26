@@ -866,7 +866,7 @@ void system_task(uint32_t pid, uint32_t* signals, char* args) {
 
     // task_add(disk_speed_task, 12, 88);
 
-    task_add(test_file_service_task, 13, 88);
+    //task_add(test_file_service_task, 13, 88);
 
     // task_sleep_ms(1000);
     // printf("Starting Test\n");

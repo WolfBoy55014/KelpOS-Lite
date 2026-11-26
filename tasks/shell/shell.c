@@ -2,123 +2,67 @@
 // Created by wolfboy on 3/9/2026.
 //
 
+#include <stdio.h>
 #include <string.h>
 
 #include "scheduler.h"
 #include "text_service.h"
-#include "microshell/src/microshell.h"
+#include "fishy_shell.h"
+#include "hardware/gpio.h"
+#include "hardware/uart.h"
+#include "hardware/structs/io_bank0.h"
 
-extern void kelp_cmd_signal_callback(struct ush_object *self, struct ush_file_descriptor const *file, int argc, char *argv[]);
-extern void kelp_cmd_cpu_callback(struct ush_object *self, struct ush_file_descriptor const *file, int argc, char *argv[]);
-extern void kelp_cmd_bench_callback(struct ush_object* self, struct ush_file_descriptor const* file, int argc, char* argv[]);
-extern void kelp_cmd_bench_service(struct ush_object *self, struct ush_file_descriptor const *file);
-
-// non-blocking read interface
-static int ush_read(struct ush_object* self, char* ch) {
-    char c = '\0';
-    kelp_error_t error = kelp_text_read_input_char(&c);
-
-    if (error == KELP_OK && c != '\0') {
-        *ch = c;
-        return 1;
+kelp_error_t shell_putc(uint8_t c) {
+    if (c == '\n') {
+        uart_putc(uart1, '\r');
     }
-
-    return 0;
+    uart_putc(uart1, c);
+    return KELP_OK;
 }
-
-// non-blocking write interface
-static int ush_write(struct ush_object* self, char ch) {
-    // TODO: Fill a buffer before sending
-    if (kelp_text_send_output_char(ch) == KELP_OK) {
-        return 1;
-    }
-
-    return 0;
-}
-
-// I/O interface descriptor
-static const struct ush_io_interface ush_iface = {
-    .read = ush_read,
-    .write = ush_write,
-};
-
-#define BUF_IN_SIZE    64
-#define BUF_OUT_SIZE   64
-#define PATH_MAX_SIZE  64
-
-static char ush_in_buf[BUF_IN_SIZE];
-static char ush_out_buf[BUF_OUT_SIZE];
-
-// microshell instance handler
-static struct ush_object ush;
-
-// microshell descriptor
-static const struct ush_descriptor ush_desc = {
-    .io = &ush_iface, // I/O interface pointer
-    .input_buffer = ush_in_buf, // working input buffer
-    .input_buffer_size = sizeof(ush_in_buf), // working input buffer size
-    .output_buffer = ush_out_buf, // working output buffer
-    .output_buffer_size = sizeof(ush_out_buf), // working output buffer size
-    .path_max_length = PATH_MAX_SIZE, // path maximum length (stack)
-    .hostname = "kelp", // hostname (in prompt)
-};
-
-// root directory handler
-static struct ush_node_object root;
-
-const struct ush_file_descriptor g_ush_kelp_commands[] = {
-    {
-        .name = "sig",
-        .description = "send a signal to a task",
-        .help = "usage: sig [task id] [signal]\r\n",
-        .exec = kelp_cmd_signal_callback,
-    },
-    {
-        .name = "cpu",
-        .description = "get cpu related information",
-        .help = "usage: cpu <temp/usage/freq>\r\n",
-        .exec = kelp_cmd_cpu_callback,
-    },
-    {
-        .name = "bench",
-        .description = "run the CoreMark benchmark",
-        .help = "usage: bench\r\n",
-        .exec = kelp_cmd_bench_callback,
-        .process = kelp_cmd_bench_service,
-    },
-};
-
-struct ush_node_object kelp_commands;
 
 void kelp_task_shell(uint32_t pid, uint32_t* signals, char* args) {
-    // initialize microshell instance
-    ush_init(&ush, &ush_desc);
+    fishy_shell_t shell;
+    fishy_term_t term;
 
-    ush_commands_add(&ush, &kelp_commands, g_ush_kelp_commands, sizeof(g_ush_kelp_commands) / sizeof(g_ush_kelp_commands[0]));
+    term.interface_type = FISHY_INTERFACE_SERIAL;
+    term.serial_putchar = shell_putc;
 
-    // mount root directory (root must be first)
-    ush_node_mount(&ush, "/", &root, NULL, 0);
+    shell.force_ASCII = false;
+
+    gpio_set_function(4, UART_FUNCSEL_NUM(uart1, 4));
+    gpio_set_function(5, UART_FUNCSEL_NUM(uart1, 5));
+
+    uart_init(uart1, 921600);
+
+    fishy_shell_init(&shell, &term);
 
     task_request_stack(256);
 
     uint32_t l = 0;
+    uint32_t width = 80;
+    uint32_t height = 24;
+
+    fishy_term_resize(shell.term, width, height);
+    fishy_shell_clear(&shell);
 
     while (1) {
         if (l >= 100) {
             // check signals
             if (*signals & TASK_SIGTERM) {
-                ush_deinit(&ush);
+                // fishy_shell_deinit(&shell);
                 return;
             }
 
             l = 0;
         }
 
-        // non-blocking microshell service
-        ush_service(&ush);
+        fishy_shell_update(&shell);
+        fishy_term_print(shell.term, u"\tLet’s say you want to control a whole bunch of stepper motors. You can use a multi-channel controller board, or whip something up with a microcontroller or two. Or, you could look at [Josh Rogan’s] design for a system of daisy chainable stepper motors that can all be controlled together. ", 289);
+        fishy_term_printf(shell.term, "\nMy magic number: %lu\n", l);
+        fishy_term_flush(shell.term);
+
+        task_sleep_ms(100);
 
         l++;
-
-        task_sleep_ms(1);
     }
 }
