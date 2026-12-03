@@ -87,6 +87,7 @@ target_link_libraries(KelpOS-Lite
         tasks_service
         tasks_driver
         lib_filesystems
+        kelp_lib
         shell
         app_coremark
         )

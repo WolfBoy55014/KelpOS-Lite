@@ -218,6 +218,7 @@ kelp_error_t fishy_term_flush(fishy_term_t* term) {
                 }
             }
 
+            term->serial_putchar('\r');
             term->serial_putchar('\n');
         }
     }

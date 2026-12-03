@@ -17,8 +17,6 @@ limitations under the License.
 #include <coremark.h>
 #include <stdarg.h>
 
-#include "text_service.h"
-
 #define ZEROPAD   (1 << 0) /* Pad with zero */
 #define SIGN      (1 << 1) /* Unsigned/signed long */
 #define PLUS      (1 << 2) /* Show plus */
@@ -692,7 +690,7 @@ ee_printf(const char *fmt, ...)
     p = buf;
     while (*p)
     {
-        kelp_text_send_output_char(*p);
+        // kelp_text_send_output_char(*p);
         n++;
         p++;
     }

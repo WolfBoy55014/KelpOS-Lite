@@ -12,7 +12,10 @@
 
 #define FAIL_IF_NULL(x) if ((x) == NULL) { return KELP_PROTOCOL; };
 
+#ifndef CHAR16
+#define CHAR16
 typedef uint16_t char16_t;
+#endif
 
 typedef enum {
     FISHY_INTERFACE_SERIAL,

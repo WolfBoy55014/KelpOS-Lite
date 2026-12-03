@@ -9,7 +9,7 @@ add_library(tasks_driver INTERFACE)
 
 target_sources(tasks_driver INTERFACE
         usb_host_driver.c
-        serial_driver.c
+        uart_driver.c
         hw_config.c
         sd_card_driver.c
 )

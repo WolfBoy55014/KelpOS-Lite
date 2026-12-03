@@ -6,18 +6,28 @@
 #include <string.h>
 
 #include "scheduler.h"
-#include "text_service.h"
 #include "fishy_shell.h"
+#include "uart_driver.h"
 #include "hardware/gpio.h"
 #include "hardware/uart.h"
 #include "hardware/structs/io_bank0.h"
 
+static char buffer[64];
+static uint32_t buffer_index = 0;
+
+// TODO: Make fiSHy support putstr
 kelp_error_t shell_putc(uint8_t c) {
-    if (c == '\n') {
-        uart_putc(uart1, '\r');
+    kelp_error_t error = KELP_OK;
+
+    task_yield();
+
+    buffer[buffer_index++] = c;
+    if (buffer_index >= sizeof(buffer) || c == '\n') {
+        error = kelp_uart_putstr(buffer, buffer_index);
+        buffer_index = 0;
     }
-    uart_putc(uart1, c);
-    return KELP_OK;
+
+    return error;
 }
 
 void kelp_task_shell(uint32_t pid, uint32_t* signals, char* args) {
@@ -28,11 +38,6 @@ void kelp_task_shell(uint32_t pid, uint32_t* signals, char* args) {
     term.serial_putchar = shell_putc;
 
     shell.force_ASCII = false;
-
-    gpio_set_function(4, UART_FUNCSEL_NUM(uart1, 4));
-    gpio_set_function(5, UART_FUNCSEL_NUM(uart1, 5));
-
-    uart_init(uart1, 921600);
 
     fishy_shell_init(&shell, &term);
 

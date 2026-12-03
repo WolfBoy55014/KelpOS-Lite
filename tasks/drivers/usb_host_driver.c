@@ -13,7 +13,6 @@
 #include "scheduler.h"
 #include "kernel_config.h"
 #include "error_codes.h"
-#include "text_service.h"
 #include "tusb.h"
 #include "bsp/board_api.h"
 
@@ -291,7 +290,7 @@ static void process_kbd_report(struct usb_keyboard_t* usb_keyboard, hid_keyboard
                 }
 
                 uint8_t ch = keycode2ascii[report->keycode[i]][is_shift ? 1 : 0];
-                kelp_text_send_input_char(ch);
+                // kelp_text_send_input_char(ch);
             }
         }
     }

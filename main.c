@@ -12,9 +12,8 @@
 #include "scheduler_internal.h"
 #include "governor.h"
 #include "sd_card_driver.h"
-#include "serial_driver.h"
+#include "uart_driver.h"
 #include "hardware/clocks.h"
-#include "text_service.h"
 #include "shell.h"
 #include "usb_host_driver.h"
 
@@ -852,17 +851,17 @@ void system_task(uint32_t pid, uint32_t* signals, char* args) {
     task_request_stack(512);
 
     // start services
-    task_add(kelp_task_text_service, TEXT_SERVICE_PID, 88);
+    // task_add(kelp_task_text_service, TEXT_SERVICE_PID, 88);
     task_add(kelp_task_block_service, BLOCK_SERVICE_PID, 89);
     task_add(kelp_task_file_service, FILE_SERVICE_PID, 89);
 
     // start drivers
-    task_add(kelp_serial_driver, SERIAL_DRIVER_PID, 88);
+    task_add(kelp_uart_driver, UART_DRIVER_PID, 89);
     task_add(kelp_task_sd_card_driver, SD_CARD_DRIVER_PID, 89);
     task_add(kelp_task_usb_host_driver, USB_HOST_DRIVER_PID, 89);
 
     // start shell
-    task_add(kelp_task_shell, KELP_SHELL_PID, 88);
+    task_add(kelp_task_shell, KELP_SHELL_PID, 87);
 
     // task_add(disk_speed_task, 12, 88);
 
