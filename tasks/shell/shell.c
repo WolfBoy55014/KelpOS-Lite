@@ -19,7 +19,7 @@ static uint32_t buffer_index = 0;
 kelp_error_t shell_putc(uint8_t c) {
     kelp_error_t error = KELP_OK;
 
-    task_yield();
+    task_sleep_us(25);
 
     buffer[buffer_index++] = c;
     if (buffer_index >= sizeof(buffer) || c == '\n') {
@@ -30,12 +30,17 @@ kelp_error_t shell_putc(uint8_t c) {
     return error;
 }
 
+kelp_error_t shell_getc(uint8_t* c) {
+    return kelp_uart_getchar(c);
+}
+
 void kelp_task_shell(uint32_t pid, uint32_t* signals, char* args) {
     fishy_shell_t shell;
     fishy_term_t term;
 
     term.interface_type = FISHY_INTERFACE_SERIAL;
     term.serial_putchar = shell_putc;
+    term.getchar = shell_getc;
 
     shell.force_ASCII = false;
 
@@ -62,11 +67,8 @@ void kelp_task_shell(uint32_t pid, uint32_t* signals, char* args) {
         }
 
         fishy_shell_update(&shell);
-        fishy_term_print(shell.term, u"\tLet’s say you want to control a whole bunch of stepper motors. You can use a multi-channel controller board, or whip something up with a microcontroller or two. Or, you could look at [Josh Rogan’s] design for a system of daisy chainable stepper motors that can all be controlled together. ", 289);
-        fishy_term_printf(shell.term, "\nMy magic number: %lu\n", l);
-        fishy_term_flush(shell.term);
 
-        task_sleep_ms(100);
+        task_sleep_ms(10);
 
         l++;
     }

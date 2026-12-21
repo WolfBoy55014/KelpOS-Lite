@@ -14,15 +14,13 @@
 #include "scheduler.h"
 #include "hardware/gpio.h"
 
-static kelp_error_t move_start_next_row(fishy_term_t* term) {
-    FAIL_IF_NULL(term);
-
+static void move_start_next_row(fishy_term_t* term) {
     // determine which row we are in
     uint32_t row = term->cursor_pose / term->width;
+    row++;
 
     // set cursor to start of next row
-    term->cursor_pose = ++row * term->width;
-    return KELP_OK;
+    term->cursor_pose = row * term->width;
 }
 
 static char16_t utf8_to_char16(const char** utf8) {
@@ -86,6 +84,9 @@ static void put_char(fishy_term_t* term, char16_t c) {
         default:
             term->buffer[term->cursor_pose++] = c;
             break;
+    }
+    if (term->cursor_pose >= term->buffer_size) {
+        term->cursor_pose = term->buffer_size - 1;
     }
 }
 
@@ -156,6 +157,7 @@ kelp_error_t fishy_term_init(fishy_term_t* term) {
     term->hash_buffer = NULL;
     term->printf_buffer_size = 512;
     term->printf_buffer = malloc(term->printf_buffer_size);
+    term->current_line = 0;
 
     if (!term->printf_buffer) {
         return KELP_MEMORY;
@@ -197,29 +199,37 @@ kelp_error_t fishy_term_flush(fishy_term_t* term) {
     FAIL_IF_NULL(term);
 
     if (term->interface_type == FISHY_INTERFACE_SERIAL) {
-        for (uint32_t i = 0; i < term->height; i++) {
-            term->serial_putchar(0x1B);
-            term->serial_putchar(0x4D); // go up one line
-        }
 
-        for (uint32_t i = 0; i < term->height; i++) {
+        for (uint32_t y = 0; y < term->height; y++) {
 
-            uint32_t current_row_hash = hash_row(term, i);
-            if (current_row_hash != term->hash_buffer[i]) {
-                term->hash_buffer[i] = current_row_hash;
+            uint32_t current_row_hash = hash_row(term, y);
+            if (current_row_hash != term->hash_buffer[y]) {
+                // move to line
+                while (term->current_line > y) {
+                    term->serial_putchar(0x1B);
+                    term->serial_putchar(0x4D); // go up one line
+                    term->current_line--;
+                }
+                while (term->current_line < y) {
+                    term->serial_putchar('\r');
+                    term->serial_putchar('\n');
+                    term->current_line++;
+                }
 
-                for (uint32_t j = 0; j < term->width; j++) {
+                term->hash_buffer[y] = current_row_hash;
+
+                for (uint32_t x = 0; x < term->width; x++) {
                     uint8_t utf8[3];
                     uint32_t len;
-                    char16_t_to_utf8(term->buffer[i * term->width + j], utf8, &len);
+                    char16_t_to_utf8(term->buffer[y * term->width + x], utf8, &len);
                     for (uint32_t k = 0; k < len; k++) {
                         term->serial_putchar(utf8[k]);
                     }
                 }
+                term->serial_putchar('\r');
+                term->serial_putchar('\n');
+                term->current_line++;
             }
-
-            term->serial_putchar('\r');
-            term->serial_putchar('\n');
         }
     }
 

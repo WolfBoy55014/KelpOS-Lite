@@ -7,14 +7,30 @@
 #include "error_codes.h"
 #include "fishy_term.h"
 
+typedef enum {
+    FISHY_SHELL_STARTUP,
+    FISHY_SHELL_CLEAR,
+    FISHY_SHELL_PROMPT,
+    FISHY_SHELL_EXECUTE,
+    FISHY_SHELL_SUPPORT,
+    FISHY_SHEL_CLEANUP
+} fishy_shell_stage_t;
+
 typedef struct {
     fishy_term_t* term;
     bool use_color;
     bool force_ASCII;
+    fishy_shell_stage_t stage;
+    char input[128];
+    uint32_t input_size;
+    uint32_t ticks;
+    uint32_t prompt_cursor;
+    uint32_t output_cursor;
 } fishy_shell_t;
 
-kelp_error_t fishy_printf(const char* format, ...);
-kelp_error_t fishy_print(char* str, uint32_t len);
+kelp_error_t fishy_shell_printf(fishy_shell_t* shell, const char* format, ...);
+kelp_error_t fishy_shell_print(fishy_shell_t* shell, char* str, uint32_t len);
+kelp_error_t fishy_shell_putchar(fishy_shell_t* shell, char16_t c);
 
 kelp_error_t fishy_shell_init(fishy_shell_t* shell, fishy_term_t* term);
 kelp_error_t fishy_shell_update(fishy_shell_t* shell);
@@ -23,3 +39,12 @@ kelp_error_t fishy_shell_deinit(fishy_shell_t* shell);
 kelp_error_t fishy_shell_clear(fishy_shell_t* shell);
 
 #endif //FISHY_SHELL_H
+
+// TODO remove
+/**
+*
+*      _____ _____ __    _____        _____ _____
+*     |  |  |   __|  |  |  _  |      |     |   __|
+*     |    -|   __|  |__|   __|      |  |  |__   |
+*     |__|__|_____|_____|__|   _____ |_____|_____|
+**/

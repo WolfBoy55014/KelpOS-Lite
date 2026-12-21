@@ -24,6 +24,7 @@ typedef enum {
 
 typedef kelp_error_t (*fishy_term_serial_putchar_fn)(uint8_t c);
 typedef kelp_error_t (*fishy_term_display_putchar_fn)(uint8_t c, uint32_t x, uint32_t y);
+typedef kelp_error_t (*fishy_term_getchar_fn)(uint8_t* c);
 
 typedef struct {
     uint32_t height;
@@ -36,11 +37,13 @@ typedef struct {
     uint32_t printf_buffer_size;
     bool flush_on_write;
     bool do_partial_updates;
+    uint32_t current_line;
     fishy_interface_t interface_type;
     union {
         fishy_term_serial_putchar_fn serial_putchar;
         fishy_term_display_putchar_fn display_putchar;
     };
+    fishy_term_getchar_fn getchar;
 } fishy_term_t;
 
 kelp_error_t fishy_term_init(fishy_term_t* term);

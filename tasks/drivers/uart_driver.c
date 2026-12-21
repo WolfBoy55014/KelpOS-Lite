@@ -9,6 +9,7 @@
 #include "kernel_config.h"
 #include "ring_buffer.h"
 #include "scheduler.h"
+#include "hardware/sync.h"
 
 // TODO: Resurrect the serial service
 // Make it like the block service. The serial service notifies the shell when new interfaces are enabled
@@ -131,7 +132,7 @@ void kelp_uart_driver(uint32_t pid, uint32_t* signals, char* args) {
     gpio_set_function(4, UART_FUNCSEL_NUM(uart1, 4));
     gpio_set_function(5, UART_FUNCSEL_NUM(uart1, 5));
 
-    uart_init(uart1, 921600);
+    uart_init(uart1, 576000);
 
     kelp_error_t error = ring_buffer_init(&inbound_buffer, UART_BUFFER_SIZE);
     if (error != KELP_OK) {
@@ -158,22 +159,27 @@ void kelp_uart_driver(uint32_t pid, uint32_t* signals, char* args) {
             l = 0;
         }
 
-        // TODO: optimize
-        uint8_t buffer[32];
-        uint32_t buffer_index = 0;
-
+        uint32_t irqs = save_and_disable_interrupts();
         // check for outbound characters
         while (!ring_buffer_empty(&outbound_buffer)) {
             uint8_t c;
             ring_buffer_pop(&outbound_buffer, &c);
 
-            buffer[buffer_index++] = c;
-
-            if (buffer_index >= sizeof(buffer) || c == '\n') {
-                uart_write_blocking(uart1, buffer, buffer_index);
-                buffer_index = 0;
+            if (c == '\n') {
+                uart_putc_raw(uart1, '\r');
             }
+
+            uart_putc_raw(uart1, c);
+            restore_interrupts(irqs);
         }
+
+        // check for inbound characters
+        while (uart_is_readable(uart1)) {
+            uint8_t c = uart_getc(uart1);
+
+            ring_buffer_push(&inbound_buffer, c);
+        }
+        restore_interrupts(irqs);
 
         // get connected channels
         uint16_t channel_ids[NUM_CHANNELS];
