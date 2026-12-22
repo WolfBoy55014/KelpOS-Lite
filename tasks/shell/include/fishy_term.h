@@ -10,6 +10,14 @@
 #include "error_codes.h"
 #include <stdint.h>
 
+#ifndef NDEBUG
+  #define FISHY_DEBUG(fmt, ...) \
+      printf("[FISHY] %s:%d (%s): " fmt "\n", \
+              __FILE__, __LINE__, __func__, ##__VA_ARGS__)
+#else
+  #define FISHY_DEBUG(fmt, ...) ((void)0)
+#endif
+
 #define FAIL_IF_NULL(x) if ((x) == NULL) { return KELP_PROTOCOL; };
 
 #ifndef CHAR16

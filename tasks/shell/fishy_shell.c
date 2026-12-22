@@ -7,6 +7,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -106,8 +107,11 @@ static kelp_error_t print_footer(fishy_shell_t* shell) {
 }
 
 static kelp_error_t clear_and_reset_input(fishy_shell_t* shell) {
-    memset(shell->input, '\0', sizeof(shell->input));
-    shell->input_size = 0;
+    memset(shell->prompt, '\0', sizeof(shell->prompt));
+    shell->prompt_size = 0;
+    shell->prompt_cursor = 0;
+    shell->prompt_scroll = 0;
+    shell->esc_state = 0;
 
     return KELP_OK;
 }
@@ -188,6 +192,123 @@ static void put_char(fishy_shell_t* shell, char16_t c) {
     }
 }
 
+static void prompt_insert(fishy_shell_t* shell, char c) {
+    if (shell->prompt_size >= sizeof(shell->prompt) - 1) {
+        if (shell->term->interface_type == FISHY_INTERFACE_SERIAL) {
+            shell->term->serial_putchar(7); // bell
+        }
+        return;
+    }
+
+    if (shell->prompt_cursor == shell->prompt_size) {
+        shell->prompt[shell->prompt_cursor] = c;
+    } else {
+        char* at = &shell->prompt[shell->prompt_cursor];
+        memmove(at + 1, at, shell->prompt_size - shell->prompt_cursor + 1);
+        *at = c;
+    }
+    shell->prompt_cursor++;
+    shell->prompt_size++;
+}
+
+static void prompt_remove(fishy_shell_t* shell) {
+    if (shell->prompt_cursor == 0) {
+        if (shell->term->interface_type == FISHY_INTERFACE_SERIAL) {
+            shell->term->serial_putchar(7); // bell
+        }
+        return;
+    }
+
+    if (shell->prompt_cursor == shell->prompt_size) {
+        shell->prompt[shell->prompt_cursor - 1] = u'\0';
+    } else {
+        char* at = &shell->prompt[shell->prompt_cursor - 1];
+        memmove(at, at + 1, shell->prompt_size - shell->prompt_cursor + 1);
+    }
+    shell->prompt_cursor--;
+    shell->prompt_size--;
+}
+
+static void handle_input(fishy_shell_t* shell, uint8_t c) {
+    if (shell->esc_state == 1) {
+        shell->esc_state = (c == '[') ? 2 : 0;
+        return;
+    }
+    if (shell->esc_state == 2) {
+        if (c >= 0x20 && c <= 0x3F) return;   // parameter bytes
+        shell->esc_state = 0;
+        if (c == 'A') shell->prompt_cursor = 0;
+        if (c == 'B') shell->prompt_cursor = shell->prompt_size;
+        if (c == 'D' && shell->prompt_cursor > 0) shell->prompt_cursor--;
+        if (c == 'C' && shell->prompt_cursor < shell->prompt_size) shell->prompt_cursor++;
+        return;
+    }
+
+    if (c == 0x1B) {
+        shell->esc_state = 1;
+    } else if (c == '\b' || c == 0x7F) {
+        prompt_remove(shell);
+    } else if (c == '\r') {
+        FISHY_DEBUG("Prompt: %s\n", shell->prompt);
+        shell->stage = FISHY_SHELL_CLEAR;
+    } else if (c >= 32 && c <= 126) {
+        prompt_insert(shell, c);
+    } else {
+        FISHY_DEBUG("Unhandled character: %X\n", c);
+    }
+}
+
+static void follow_cursor(fishy_shell_t* shell, uint32_t width) {
+    const int32_t margin = 4;
+    int32_t cursor = shell->prompt_cursor;
+    int32_t scroll = shell->prompt_scroll;
+    int32_t max = (int32_t) shell->prompt_size + 1 - (int32_t) width;  // +1: cell after the text
+
+    if (cursor < scroll + margin) {
+        scroll = cursor - margin;
+    }
+    if (cursor >= scroll + (int32_t) width - margin) {
+        scroll = cursor + margin + 1 - (int32_t) width;
+    }
+
+    if (scroll > max) {
+        scroll = max;
+    }
+    if (scroll < 0) {
+        scroll = 0;
+    }
+
+    shell->prompt_scroll = scroll;
+}
+
+static void draw_prompt(fishy_shell_t* shell) {
+    fishy_term_t* term = shell->term;
+    uint32_t view = term->width - 4;
+    char16_t* prompt_box = &term->buffer[(term->height - 4) * term->width + 3];
+
+    follow_cursor(shell, view);
+
+    for (uint32_t x = 0; x < view; x++) {
+        uint32_t i = shell->prompt_scroll + x;
+
+        if (i < shell->prompt_size) {
+            prompt_box[x] = (char16_t) shell->prompt[i];
+        } else {
+            prompt_box[x] = u' ';
+        }
+
+        if (i == shell->prompt_cursor) {
+            if (i == shell->prompt_size) {
+                prompt_box[x] = u'_';
+            } else if (shell->force_ASCII) {
+                prompt_box[x] = u'#';
+            } else {
+                prompt_box[x] = u'█';
+            }
+        }
+    }
+}
+
 kelp_error_t fishy_shell_putchar(fishy_shell_t* shell, char16_t c) {
     put_char(shell, c);
 
@@ -215,14 +336,13 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
             shell->ticks = 0;
             break;
         case FISHY_SHELL_CLEAR:
-            fishy_shell_clear(shell);
             clear_and_reset_input(shell);
+            fishy_shell_clear(shell);
 
             // move cursor to where input will appear
             fishy_term_move_putchar(term, u'$', 1, term->height - 4);
-            fishy_term_putchar(term, u' ');
-            shell->prompt_cursor = term->cursor_pose; // save cursor position
-            term->buffer[term->cursor_pose] = u'_'; // display cursor
+            draw_prompt(shell);
+            fishy_term_flush(term);
 
             shell->stage = FISHY_SHELL_PROMPT;
             break;
@@ -231,37 +351,15 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
             shell->ticks++;
             bool needs_update = false;
 
-            // move cursor back to where input will appear
-            term->cursor_pose = shell->prompt_cursor;
-            term->buffer[term->cursor_pose] = u' '; // remove cursor
-
             uint8_t input = '\0';
             while (term->getchar(&input) == KELP_OK) {
-
-                if (input == '\b') {
-                    if (shell->input_size > 0) {
-                        shell->input[--shell->input_size] = '\0';
-                        put_char(shell, input);
-                    } else {
-                        if (term->interface_type == FISHY_INTERFACE_SERIAL) term->serial_putchar(7); // bell
-                    }
-                    needs_update = true;
-                    continue;
-                }
-
-                // only except basic symbols
-                if (input >= 32 && input <= 126) {
-                    // if there is room
-                    if (shell->input_size < sizeof(shell->input)) {
-                        shell->input[shell->input_size++] = input;
-                        put_char(shell, input);
-                        needs_update = true;
-                    }
-                }
+                handle_input(shell, input);
+                needs_update = true;
             }
 
-            shell->prompt_cursor = term->cursor_pose;
-            term->buffer[term->cursor_pose] = u'_';
+            if (needs_update) {
+                draw_prompt(shell);
+            }
 
             if (shell->ticks >= 25) {
                 print_footer(shell);

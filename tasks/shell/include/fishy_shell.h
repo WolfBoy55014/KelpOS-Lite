@@ -21,11 +21,13 @@ typedef struct {
     bool use_color;
     bool force_ASCII;
     fishy_shell_stage_t stage;
-    char input[128];
-    uint32_t input_size;
     uint32_t ticks;
+    char prompt[128];
+    uint32_t prompt_size;
     uint32_t prompt_cursor;
+    uint32_t prompt_scroll;
     uint32_t output_cursor;
+    uint8_t esc_state;
 } fishy_shell_t;
 
 kelp_error_t fishy_shell_printf(fishy_shell_t* shell, const char* format, ...);
