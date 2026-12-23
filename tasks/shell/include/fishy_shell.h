@@ -7,6 +7,17 @@
 #include "error_codes.h"
 #include "fishy_term.h"
 
+typedef struct fishy_shell fishy_shell_t;
+typedef struct fishy_command fishy_command_t;
+typedef kelp_error_t (*fishy_command_callback_fn)(fishy_shell_t*, uint32_t argc, char** args);
+
+struct fishy_command {
+    const char* name;
+    fishy_command_callback_fn callback;
+    const char* help;
+    fishy_command_t* next;
+};
+
 typedef enum {
     FISHY_SHELL_STARTUP,
     FISHY_SHELL_CLEAR,
@@ -16,7 +27,7 @@ typedef enum {
     FISHY_SHEL_CLEANUP
 } fishy_shell_stage_t;
 
-typedef struct {
+struct fishy_shell {
     fishy_term_t* term;
     bool force_ASCII;
     bool needs_update;
@@ -30,13 +41,15 @@ typedef struct {
     uint32_t output_row;
     uint32_t output_column;
     uint8_t esc_state;
-} fishy_shell_t;
+    fishy_command_t* command_callback_list;
+};
 
 kelp_error_t fishy_shell_putchar(fishy_shell_t* shell, char16_t c);
 kelp_error_t fishy_shell_print(fishy_shell_t* shell, char* str);
 kelp_error_t fishy_shell_printf(fishy_shell_t* shell, char* format, ...);
 
 kelp_error_t fishy_shell_init(fishy_shell_t* shell, fishy_term_t* term);
+kelp_error_t fishy_register_command(fishy_shell_t* shell, fishy_command_t* command);
 kelp_error_t fishy_shell_update(fishy_shell_t* shell);
 kelp_error_t fishy_shell_deinit(fishy_shell_t* shell);
 

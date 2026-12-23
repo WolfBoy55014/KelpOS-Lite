@@ -26,7 +26,7 @@ static void print_progress_bar(fishy_shell_t* shell, uint32_t size, uint16_t cur
     if (ratio < 0.0f) ratio = 0.0f;
     if (ratio > 1.0f) ratio = 1.0f;
 
-    char16_t *block_chars = &shell->char_map[9];
+    char16_t* block_chars = &shell->char_map[9];
 
     uint32_t total_eighths = lround(bar_length * ratio * 8);
     uint32_t full_blocks = total_eighths / 8;
@@ -35,9 +35,9 @@ static void print_progress_bar(fishy_shell_t* shell, uint32_t size, uint16_t cur
     // Look like this: 13%[====              ] or make it more granular with █ 	▉ 	▊ 	▋ 	▌ 	▍ 	▎ 	▏ block characters
 
     uint32_t percentage = lround(ratio * 100);
-    fishy_term_putchar(term, (uint8_t)(percentage / 100) + 48);
-    fishy_term_putchar(term, (uint8_t)((percentage / 10) % 10) + 48);
-    fishy_term_putchar(term, (uint8_t)((percentage % 10)) + 48);
+    fishy_term_putchar(term, (uint8_t) (percentage / 100) + 48);
+    fishy_term_putchar(term, (uint8_t) ((percentage / 10) % 10) + 48);
+    fishy_term_putchar(term, (uint8_t) ((percentage % 10)) + 48);
 
     fishy_term_putchar(term, u'%');
 
@@ -46,8 +46,7 @@ static void print_progress_bar(fishy_shell_t* shell, uint32_t size, uint16_t cur
     for (uint32_t i = 0; i < bar_length; i++) {
         if (i < full_blocks) {
             fishy_term_putchar(term, block_chars[0]);
-        }
-        else if (i == full_blocks && partial_block > 0) {
+        } else if (i == full_blocks && partial_block > 0) {
             fishy_term_putchar(term, block_chars[partial_block]);
         } else {
             fishy_term_putchar(term, u' ');
@@ -103,6 +102,7 @@ static void clear_and_reset_input(fishy_shell_t* shell) {
     shell->prompt_cursor = 0;
     shell->prompt_scroll = 0;
     shell->esc_state = 0;
+    shell->needs_update = true;
 }
 
 static void clear_and_reset_output(fishy_shell_t* shell) {
@@ -208,7 +208,7 @@ static void handle_input(fishy_shell_t* shell, uint8_t c) {
         return;
     }
     if (shell->esc_state == 2) {
-        if (c >= 0x20 && c <= 0x3F) return;   // parameter bytes
+        if (c >= 0x20 && c <= 0x3F) return; // parameter bytes
         shell->esc_state = 0;
         if (c == 'A') shell->prompt_cursor = 0;
         if (c == 'B') shell->prompt_cursor = shell->prompt_size;
@@ -226,7 +226,7 @@ static void handle_input(fishy_shell_t* shell, uint8_t c) {
         fishy_shell_print(shell, "$ ");
         fishy_shell_print(shell, shell->prompt);
         fishy_shell_print(shell, "\n");
-        clear_and_reset_input(shell);
+        shell->stage = FISHY_SHELL_EXECUTE;
     } else if (c >= 32 && c <= 126) {
         prompt_insert(shell, c);
     } else {
@@ -238,7 +238,7 @@ static void follow_cursor(fishy_shell_t* shell, uint32_t width) {
     const int32_t margin = 4;
     int32_t cursor = shell->prompt_cursor;
     int32_t scroll = shell->prompt_scroll;
-    int32_t max = (int32_t) shell->prompt_size + 1 - (int32_t) width;  // +1: cell after the text
+    int32_t max = (int32_t) shell->prompt_size + 1 - (int32_t) width; // +1: cell after the text
 
     if (cursor < scroll + margin) {
         scroll = cursor - margin;
@@ -292,7 +292,6 @@ kelp_error_t fishy_shell_putchar(fishy_shell_t* shell, char16_t c) {
 }
 
 kelp_error_t fishy_shell_print(fishy_shell_t* shell, char* str) {
-
     uint32_t length = strlen(str);
     if (length > 0) {
         const char* s = str;
@@ -353,8 +352,7 @@ kelp_error_t fishy_shell_init(fishy_shell_t* shell, fishy_term_t* term) {
         shell->char_map[16] = u'=';
         shell->char_map[17] = u'[';
         shell->char_map[18] = u']';
-    }
-    else {
+    } else {
         shell->char_map[0] = u'╔';
         shell->char_map[1] = u'╗';
         shell->char_map[2] = u'║';
@@ -377,6 +375,7 @@ kelp_error_t fishy_shell_init(fishy_shell_t* shell, fishy_term_t* term) {
     }
 
     shell->needs_update = false;
+    shell->command_callback_list = NULL;
 
     shell->term = term;
     shell->stage = FISHY_SHELL_STARTUP;
@@ -385,9 +384,14 @@ kelp_error_t fishy_shell_init(fishy_shell_t* shell, fishy_term_t* term) {
     return KELP_OK;
 }
 
-kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
+kelp_error_t fishy_register_command(fishy_shell_t* shell, fishy_command_t* command) {
+    command->next = shell->command_callback_list;
+    shell->command_callback_list = command;
+    return KELP_OK;
+}
 
-    fishy_term_t *term = shell->term;
+kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
+    fishy_term_t* term = shell->term;
 
     switch (shell->stage) {
         case FISHY_SHELL_STARTUP:
@@ -410,13 +414,12 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
             shell->ticks++;
 
             uint8_t input = '\0';
-            bool added_input = false;
             while (shell->stage == FISHY_SHELL_PROMPT && term->getchar(&input) == KELP_OK) {
                 handle_input(shell, input);
-                added_input = true;
+                shell->needs_update = true;
             }
 
-            if (added_input) {
+            if (shell->needs_update) {
                 draw_prompt(shell);
                 shell->needs_update = true;
             }
@@ -434,6 +437,35 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
             break;
 
         case FISHY_SHELL_EXECUTE:
+            const char* delimiters = " \t\n";
+            char* s = shell->prompt;
+
+            char* command_name = strtok(s, delimiters);
+
+            char* arguments[16];
+            int count = 0;
+
+            char* argument = strtok(NULL, delimiters);
+            while (argument != NULL && count < 16) {
+                arguments[count++] = argument;
+                argument = strtok(NULL, delimiters);
+            }
+
+            fishy_command_t* command = shell->command_callback_list;
+            while (command != NULL) {
+                if (strcmp(command->name, command_name) == 0) {
+                    command->callback(shell, count, arguments);
+                    clear_and_reset_input(shell);
+                    shell->stage = FISHY_SHELL_PROMPT;
+                    return KELP_OK;
+                }
+                command = command->next;
+            }
+
+            fishy_shell_printf(shell, "Command not found: %s\n", command_name);
+            clear_and_reset_input(shell);
+            shell->stage = FISHY_SHELL_PROMPT;
+
             break;
 
         case FISHY_SHELL_SUPPORT:
@@ -495,3 +527,5 @@ kelp_error_t fishy_shell_clear(fishy_shell_t* shell) {
 
     return KELP_OK;
 }
+
+// TODO denit functions

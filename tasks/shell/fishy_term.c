@@ -121,7 +121,7 @@ static kelp_error_t set_size(fishy_term_t* term, uint32_t width, uint32_t height
         free(term->hash_buffer);
     }
 
-    // align buffer to 32 bytes to optimize hashing and scrolling (DMA)
+    // align buffer to 32 bytes to optimize hashing
     uint32_t buffer_size = width * height;
     term->buffer = (char16_t*)aligned_alloc(32, buffer_size * sizeof(char16_t));
     if (!term->buffer) {
