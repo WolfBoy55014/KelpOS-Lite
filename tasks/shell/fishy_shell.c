@@ -149,16 +149,18 @@ static void output_put_char(fishy_shell_t* shell, char16_t c) {
             shell->output_column = 0;
             break;
         default:
-            if (shell->output_column >= row_width) {
-                shell->output_row++;
-                shell->output_column = 0;
+            if (c >= 32) {
+                if (shell->output_column >= row_width) {
+                    shell->output_row++;
+                    shell->output_column = 0;
+                }
+                if (shell->output_row >= bottom_row) {
+                    output_scroll(shell);
+                }
+                char16_t* current_row = &shell->term->buffer[START_OF_ROW(shell->output_row)];
+                current_row[shell->output_column] = c;
+                shell->output_column++;
             }
-            if (shell->output_row >= bottom_row) {
-                output_scroll(shell);
-            }
-            char16_t* current_row = &shell->term->buffer[START_OF_ROW(shell->output_row)];
-            current_row[shell->output_column] = c;
-            shell->output_column++;
             break;
     }
 }
@@ -285,7 +287,7 @@ static void draw_prompt(fishy_shell_t* shell) {
 
 kelp_error_t fishy_shell_putchar(fishy_shell_t* shell, char16_t c) {
     output_put_char(shell, c);
-
+    shell->needs_update = true;
     return KELP_OK;
 }
 
@@ -300,6 +302,7 @@ kelp_error_t fishy_shell_print(fishy_shell_t* shell, char* str) {
         }
     }
 
+    shell->needs_update = true;
     return KELP_OK;
 }
 
@@ -320,6 +323,7 @@ kelp_error_t fishy_shell_printf(fishy_shell_t* shell, char* format, ...) {
         }
     }
 
+    shell->needs_update = true;
     return KELP_OK;
 }
 
@@ -372,6 +376,8 @@ kelp_error_t fishy_shell_init(fishy_shell_t* shell, fishy_term_t* term) {
         shell->char_map[18] = u'┃';
     }
 
+    shell->needs_update = false;
+
     shell->term = term;
     shell->stage = FISHY_SHELL_STARTUP;
     fishy_term_init(term);
@@ -390,8 +396,6 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
             shell->ticks = 0;
             break;
         case FISHY_SHELL_CLEAR:
-            clear_and_reset_input(shell);
-            clear_and_reset_output(shell);
             fishy_shell_clear(shell);
 
             // move cursor to where input will appear
@@ -404,26 +408,28 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
 
         case FISHY_SHELL_PROMPT:
             shell->ticks++;
-            bool needs_update = false;
 
             uint8_t input = '\0';
+            bool added_input = false;
             while (shell->stage == FISHY_SHELL_PROMPT && term->getchar(&input) == KELP_OK) {
                 handle_input(shell, input);
-                needs_update = true;
+                added_input = true;
             }
 
-            if (needs_update) {
+            if (added_input) {
                 draw_prompt(shell);
+                shell->needs_update = true;
             }
 
             if (shell->ticks >= 25) {
                 print_footer(shell);
                 shell->ticks = 0;
-                needs_update = true;
+                shell->needs_update = true;
             }
 
-            if (needs_update) {
+            if (shell->needs_update) {
                 fishy_term_flush(term);
+                shell->needs_update = false;
             }
             break;
 
@@ -448,6 +454,9 @@ kelp_error_t fishy_shell_clear(fishy_shell_t* shell) {
 
     fishy_term_t* term = shell->term;
     char16_t* char_map = shell->char_map;
+
+    clear_and_reset_input(shell);
+    clear_and_reset_output(shell);
 
     fishy_term_move(term, 0, 0);
     fishy_term_putchar(term, char_map[0]);

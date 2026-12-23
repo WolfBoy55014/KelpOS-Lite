@@ -18,8 +18,8 @@ typedef enum {
 
 typedef struct {
     fishy_term_t* term;
-    bool use_color;
     bool force_ASCII;
+    bool needs_update;
     fishy_shell_stage_t stage;
     uint32_t ticks;
     char16_t char_map[19];
