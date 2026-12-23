@@ -23,7 +23,7 @@ static void move_start_next_row(fishy_term_t* term) {
     term->cursor_pose = row * term->width;
 }
 
-static char16_t utf8_to_char16(const char** utf8) {
+char16_t utf8_to_char16(const char** utf8) {
     const uint8_t* s = (const uint8_t *) (*utf8);
     if (!*s) return 0;
 

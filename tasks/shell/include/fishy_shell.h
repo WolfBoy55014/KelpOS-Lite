@@ -22,18 +22,19 @@ typedef struct {
     bool force_ASCII;
     fishy_shell_stage_t stage;
     uint32_t ticks;
-    char16_t char_map[32];
+    char16_t char_map[19];
     char prompt[128];
     uint32_t prompt_size;
     uint32_t prompt_cursor;
     uint32_t prompt_scroll;
-    uint32_t output_cursor;
+    uint32_t output_row;
+    uint32_t output_column;
     uint8_t esc_state;
 } fishy_shell_t;
 
-kelp_error_t fishy_shell_printf(fishy_shell_t* shell, const char* format, ...);
-kelp_error_t fishy_shell_print(fishy_shell_t* shell, char* str, uint32_t len);
 kelp_error_t fishy_shell_putchar(fishy_shell_t* shell, char16_t c);
+kelp_error_t fishy_shell_print(fishy_shell_t* shell, char* str);
+kelp_error_t fishy_shell_printf(fishy_shell_t* shell, char* format, ...);
 
 kelp_error_t fishy_shell_init(fishy_shell_t* shell, fishy_term_t* term);
 kelp_error_t fishy_shell_update(fishy_shell_t* shell);

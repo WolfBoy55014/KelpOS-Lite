@@ -5,6 +5,7 @@
 #include "fishy_shell.h"
 
 #include <math.h>
+#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -14,6 +15,8 @@
 #include "error_codes.h"
 #include "scheduler_internal.h"
 #include "hardware/gpio.h"
+
+extern char16_t utf8_to_char16(const char** utf8);
 
 static void print_progress_bar(fishy_shell_t* shell, uint32_t size, uint16_t current, uint16_t total) {
     fishy_term_t* term = shell->term;
@@ -102,78 +105,61 @@ static void clear_and_reset_input(fishy_shell_t* shell) {
     shell->esc_state = 0;
 }
 
-static void increment_cursor_dodge_border(fishy_shell_t* shell, int32_t steps) {
-    uint32_t iterations = abs(steps);
-    int32_t sign = steps >= 0 ? 1 : -1;
+static void clear_and_reset_output(fishy_shell_t* shell) {
+    shell->output_row = 0;
+    shell->output_column = 0;
+}
 
-    int64_t cursor_pose = shell->term->cursor_pose;
+#define START_OF_ROW(r) (((r) + 1) * shell->term->width + 1)
 
-    while (iterations--) {
-        cursor_pose += sign;
+static void output_scroll(fishy_shell_t* shell) {
+    FISHY_DEBUG("Scrolling output");
+    uint32_t size = (shell->term->width - 2);
+    uint32_t row = shell->term->height - 6;
 
-        uint32_t pos_in_row = cursor_pose % shell->term->width;
-        if (sign > 0) {
-            if (pos_in_row == 0)                        cursor_pose++;
-            if (pos_in_row == shell->term->width - 1)   cursor_pose += 2;
-        } else {
-            if (pos_in_row == 0)                        cursor_pose -= 2;
-            if (pos_in_row == shell->term->width - 1)   cursor_pose--;
-        }
-
-        if (cursor_pose < 0) {
-            cursor_pose = 0;
-            break;
-        }
-        if (cursor_pose >= shell->term->buffer_size) {
-            cursor_pose = shell->term->buffer_size - 1;
-            break;
-        }
+    for (uint32_t i = 0; i + 1 < row; i++) {
+        char16_t* src = &shell->term->buffer[START_OF_ROW(i + 1)];
+        char16_t* dest = &shell->term->buffer[START_OF_ROW(i)];
+        memmove(dest, src, size * sizeof(char16_t));
     }
 
-    shell->term->cursor_pose = (uint32_t)cursor_pose;
+    char16_t* from = &shell->term->buffer[START_OF_ROW(row - 1)];
+    for (uint32_t i = 0; i < size; i++) {
+        from[i] = u' ';
+    }
+
+    shell->output_row--;
 }
 
-static void move_start_next_row(fishy_term_t* term) {
-    // determine which row we are in
-    uint32_t row = term->cursor_pose / term->width;
-    row++;
-
-    // set cursor to start of next row
-    term->cursor_pose = (row * term->width) + 1;
-}
-
-static void put_char(fishy_shell_t* shell, char16_t c) {
-    fishy_term_t* term = shell->term;
+static void output_put_char(fishy_shell_t* shell, char16_t c) {
+    uint32_t bottom_row = shell->term->height - 6;
+    uint32_t row_width = (shell->term->width - 2);
 
     switch (c) {
         case u'\0':
             break;
         case u'\n':
-            move_start_next_row(term);
+            if (shell->output_row >= bottom_row) {
+                output_scroll(shell);
+            }
+            shell->output_row++;
+            shell->output_column = 0;
             break;
         case u'\r':
-            term->cursor_pose = term->cursor_pose - (term->cursor_pose % term->width) + 1;
-            break;
-        case u'\t':
-            // two spaced per tab
-            term->buffer[term->cursor_pose] = u' ';
-            increment_cursor_dodge_border(shell, 1);
-            term->buffer[term->cursor_pose] = u' ';
-            increment_cursor_dodge_border(shell, 1);
-            break;
-        case u'\b':
-            if (term->cursor_pose > 0) {
-                increment_cursor_dodge_border(shell, -1);
-                term->buffer[term->cursor_pose] = u' ';
-            }
+            shell->output_column = 0;
             break;
         default:
-            term->buffer[term->cursor_pose] = c;
-            increment_cursor_dodge_border(shell, 1);
+            if (shell->output_column >= row_width) {
+                shell->output_row++;
+                shell->output_column = 0;
+            }
+            if (shell->output_row >= bottom_row) {
+                output_scroll(shell);
+            }
+            char16_t* current_row = &shell->term->buffer[START_OF_ROW(shell->output_row)];
+            current_row[shell->output_column] = c;
+            shell->output_column++;
             break;
-    }
-    if (term->cursor_pose >= term->buffer_size) {
-        term->cursor_pose = term->buffer_size - 1;
     }
 }
 
@@ -235,7 +221,10 @@ static void handle_input(fishy_shell_t* shell, uint8_t c) {
         prompt_remove(shell);
     } else if (c == '\r') {
         FISHY_DEBUG("Prompt: %s", shell->prompt);
-        shell->stage = FISHY_SHELL_CLEAR;
+        fishy_shell_print(shell, "$ ");
+        fishy_shell_print(shell, shell->prompt);
+        fishy_shell_print(shell, "\n");
+        clear_and_reset_input(shell);
     } else if (c >= 32 && c <= 126) {
         prompt_insert(shell, c);
     } else {
@@ -295,7 +284,41 @@ static void draw_prompt(fishy_shell_t* shell) {
 }
 
 kelp_error_t fishy_shell_putchar(fishy_shell_t* shell, char16_t c) {
-    put_char(shell, c);
+    output_put_char(shell, c);
+
+    return KELP_OK;
+}
+
+kelp_error_t fishy_shell_print(fishy_shell_t* shell, char* str) {
+
+    uint32_t length = strlen(str);
+    if (length > 0) {
+        const char* s = str;
+        for (uint32_t i = 0; i < length; i++) {
+            char16_t c = utf8_to_char16(&s);
+            output_put_char(shell, c);
+        }
+    }
+
+    return KELP_OK;
+}
+
+kelp_error_t fishy_shell_printf(fishy_shell_t* shell, char* format, ...) {
+    va_list args;
+
+    char* str = shell->term->printf_buffer;
+
+    va_start(args, format);
+    int32_t length = vsnprintf(str, shell->term->printf_buffer_size, format, args);
+    va_end(args);
+
+    if (length > 0) {
+        const char* s = str;
+        for (uint32_t i = 0; i < length; i++) {
+            char16_t c = utf8_to_char16(&s);
+            output_put_char(shell, c);
+        }
+    }
 
     return KELP_OK;
 }
@@ -368,6 +391,7 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
             break;
         case FISHY_SHELL_CLEAR:
             clear_and_reset_input(shell);
+            clear_and_reset_output(shell);
             fishy_shell_clear(shell);
 
             // move cursor to where input will appear
