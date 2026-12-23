@@ -141,11 +141,16 @@ static kelp_error_t set_size(fishy_term_t* term, uint32_t width, uint32_t height
         term->buffer[i] = 0x0020; // [SPACE]
     }
 
+    FISHY_DEBUG("Resized terminal to %lux%lu", width, height);
+
     return KELP_OK;
 }
 
 kelp_error_t fishy_term_init(fishy_term_t* term) {
     FAIL_IF_NULL(term);
+
+    FISHY_DEBUG("Initializing fiSHy terminal!");
+
     if (term->interface_type == FISHY_INTERFACE_SERIAL) {
         FAIL_IF_NULL(term->serial_putchar);
     }

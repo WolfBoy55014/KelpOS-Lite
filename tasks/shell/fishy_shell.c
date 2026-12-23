@@ -15,7 +15,7 @@
 #include "scheduler_internal.h"
 #include "hardware/gpio.h"
 
-static kelp_error_t print_progress_bar(fishy_shell_t* shell, uint32_t size, uint16_t current, uint16_t total) {
+static void print_progress_bar(fishy_shell_t* shell, uint32_t size, uint16_t current, uint16_t total) {
     fishy_term_t* term = shell->term;
 
     uint32_t bar_length = size - 6;
@@ -23,20 +23,7 @@ static kelp_error_t print_progress_bar(fishy_shell_t* shell, uint32_t size, uint
     if (ratio < 0.0f) ratio = 0.0f;
     if (ratio > 1.0f) ratio = 1.0f;
 
-    char16_t block_chars[10] = {u'█', u'▏', u'▎', u'▍', u'▌', u'▋', u'▊', u'▉', u'┃', u'┃'};
-
-    if (shell->force_ASCII) {
-        block_chars[0] = u'=';
-        block_chars[1] = u'-';
-        block_chars[2] = u'-';
-        block_chars[3] = u'-';
-        block_chars[4] = u'-';
-        block_chars[5] = u'=';
-        block_chars[6] = u'=';
-        block_chars[7] = u'=';
-        block_chars[8] = u'[';
-        block_chars[9] = u']';
-    }
+    char16_t *block_chars = &shell->char_map[9];
 
     uint32_t total_eighths = lround(bar_length * ratio * 8);
     uint32_t full_blocks = total_eighths / 8;
@@ -65,11 +52,9 @@ static kelp_error_t print_progress_bar(fishy_shell_t* shell, uint32_t size, uint
     }
 
     fishy_term_putchar(term, block_chars[9]);
-
-    return KELP_OK;
 }
 
-static kelp_error_t print_footer(fishy_shell_t* shell) {
+static void print_footer(fishy_shell_t* shell) {
     fishy_term_t* term = shell->term;
 
     // TODO can't have static variables
@@ -98,28 +83,28 @@ static kelp_error_t print_footer(fishy_shell_t* shell) {
     fishy_term_print(term, u"kelp_OS_ 0.1", 12);
 
     fishy_term_move(term, term->width - 19, height);
+#if (CORE_COUNT > 1)
     print_progress_bar(shell, 8, get_core_usage(0), 100);
     fishy_term_putchar(term, u' ');
     print_progress_bar(shell, 8, get_core_usage(1), 100);
+#else
+    print_progress_bar(shell, 17, get_core_usage(0), 100);
+#endif
 
     frame = (frame + 1) % 4;
-    return KELP_OK;
 }
 
-static kelp_error_t clear_and_reset_input(fishy_shell_t* shell) {
+static void clear_and_reset_input(fishy_shell_t* shell) {
     memset(shell->prompt, '\0', sizeof(shell->prompt));
     shell->prompt_size = 0;
     shell->prompt_cursor = 0;
     shell->prompt_scroll = 0;
     shell->esc_state = 0;
-
-    return KELP_OK;
 }
 
 static void increment_cursor_dodge_border(fishy_shell_t* shell, int32_t steps) {
     uint32_t iterations = abs(steps);
     int32_t sign = steps >= 0 ? 1 : -1;
-    uint32_t initial_row = shell->term->cursor_pose / shell->term->width;
 
     int64_t cursor_pose = shell->term->cursor_pose;
 
@@ -132,7 +117,7 @@ static void increment_cursor_dodge_border(fishy_shell_t* shell, int32_t steps) {
             if (pos_in_row == shell->term->width - 1)   cursor_pose += 2;
         } else {
             if (pos_in_row == 0)                        cursor_pose -= 2;
-            if (pos_in_row == shell->term->width - 1)   cursor_pose--;;
+            if (pos_in_row == shell->term->width - 1)   cursor_pose--;
         }
 
         if (cursor_pose < 0) {
@@ -249,7 +234,7 @@ static void handle_input(fishy_shell_t* shell, uint8_t c) {
     } else if (c == '\b' || c == 0x7F) {
         prompt_remove(shell);
     } else if (c == '\r') {
-        FISHY_DEBUG("Prompt: %s\n", shell->prompt);
+        FISHY_DEBUG("Prompt: %s", shell->prompt);
         shell->stage = FISHY_SHELL_CLEAR;
     } else if (c >= 32 && c <= 126) {
         prompt_insert(shell, c);
@@ -319,6 +304,51 @@ kelp_error_t fishy_shell_init(fishy_shell_t* shell, fishy_term_t* term) {
     FAIL_IF_NULL(shell);
     FAIL_IF_NULL(term);
 
+    FISHY_DEBUG("Initializing fiSHy shell!");
+
+    if (shell->force_ASCII) {
+        shell->char_map[0] = u'+';
+        shell->char_map[1] = u'+';
+        shell->char_map[2] = u'|';
+        shell->char_map[3] = u'-';
+        shell->char_map[4] = u'+';
+        shell->char_map[5] = u'+';
+        shell->char_map[6] = u'+';
+        shell->char_map[7] = u'+';
+        shell->char_map[8] = u'-';
+        shell->char_map[9] = u'=';
+        shell->char_map[10] = u'-';
+        shell->char_map[11] = u'-';
+        shell->char_map[12] = u'-';
+        shell->char_map[13] = u'-';
+        shell->char_map[14] = u'=';
+        shell->char_map[15] = u'=';
+        shell->char_map[16] = u'=';
+        shell->char_map[17] = u'[';
+        shell->char_map[18] = u']';
+    }
+    else {
+        shell->char_map[0] = u'╔';
+        shell->char_map[1] = u'╗';
+        shell->char_map[2] = u'║';
+        shell->char_map[3] = u'═';
+        shell->char_map[4] = u'╚';
+        shell->char_map[5] = u'╝';
+        shell->char_map[6] = u'╟';
+        shell->char_map[7] = u'╢';
+        shell->char_map[8] = u'─';
+        shell->char_map[9] = u'█';
+        shell->char_map[10] = u'▏';
+        shell->char_map[11] = u'▎';
+        shell->char_map[12] = u'▍';
+        shell->char_map[13] = u'▌';
+        shell->char_map[14] = u'▋';
+        shell->char_map[15] = u'▊';
+        shell->char_map[16] = u'▉';
+        shell->char_map[17] = u'┃';
+        shell->char_map[18] = u'┃';
+    }
+
     shell->term = term;
     shell->stage = FISHY_SHELL_STARTUP;
     fishy_term_init(term);
@@ -332,6 +362,7 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
 
     switch (shell->stage) {
         case FISHY_SHELL_STARTUP:
+            FISHY_DEBUG("Starting fiSHy shell!");
             shell->stage = FISHY_SHELL_CLEAR;
             shell->ticks = 0;
             break;
@@ -352,7 +383,7 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
             bool needs_update = false;
 
             uint8_t input = '\0';
-            while (term->getchar(&input) == KELP_OK) {
+            while (shell->stage == FISHY_SHELL_PROMPT && term->getchar(&input) == KELP_OK) {
                 handle_input(shell, input);
                 needs_update = true;
             }
@@ -389,22 +420,10 @@ kelp_error_t fishy_shell_clear(fishy_shell_t* shell) {
     FAIL_IF_NULL(shell);
     FAIL_IF_NULL(shell->term);
 
+    FISHY_DEBUG("Clearing shell");
+
     fishy_term_t* term = shell->term;
-
-    // TODO move to terminal struct
-    char16_t char_map[9] = {u'╔', u'╗', u'║', u'═', u'╚', u'╝', u'╟', u'╢', u'─'};
-
-    if (shell->force_ASCII) {
-        char_map[0] = u'+';
-        char_map[1] = u'+';
-        char_map[2] = u'|';
-        char_map[3] = u'-';
-        char_map[4] = u'+';
-        char_map[5] = u'+';
-        char_map[6] = u'+';
-        char_map[7] = u'+';
-        char_map[8] = u'-';
-    }
+    char16_t* char_map = shell->char_map;
 
     fishy_term_move(term, 0, 0);
     fishy_term_putchar(term, char_map[0]);

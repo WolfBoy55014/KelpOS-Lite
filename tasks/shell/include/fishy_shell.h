@@ -22,6 +22,7 @@ typedef struct {
     bool force_ASCII;
     fishy_shell_stage_t stage;
     uint32_t ticks;
+    char16_t char_map[32];
     char prompt[128];
     uint32_t prompt_size;
     uint32_t prompt_cursor;
