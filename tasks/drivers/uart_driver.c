@@ -9,6 +9,7 @@
 #include "kernel_config.h"
 #include "ring_buffer.h"
 #include "scheduler.h"
+#include "shell.h"
 #include "hardware/sync.h"
 
 // TODO: Resurrect the serial service
@@ -146,6 +147,8 @@ void kelp_uart_driver(uint32_t pid, uint32_t* signals, char* args) {
 
     uint32_t l = 0;
 
+    bool registered_with_fishy = false;
+
     while (1) {
         if (l >= 100) {
             // check signals
@@ -178,6 +181,11 @@ void kelp_uart_driver(uint32_t pid, uint32_t* signals, char* args) {
             uint8_t c = uart_getc(uart1);
 
             ring_buffer_push(&inbound_buffer, c);
+
+            if (!registered_with_fishy) {
+                fishy_register_driver_in_out(FISHY_INTERFACE_SERIAL, 80, 24, false);
+                registered_with_fishy = true;
+            }
         }
         restore_interrupts(irqs);
 

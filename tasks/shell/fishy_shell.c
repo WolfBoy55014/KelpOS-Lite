@@ -17,6 +17,8 @@
 #include "hardware/gpio.h"
 
 extern char16_t utf8_to_char16(const char** utf8);
+extern kelp_error_t serial_putchar(fishy_interface_t* interface, char c);
+extern kelp_error_t serial_getchar(fishy_interface_t* interface, char* c);
 
 static void print_progress_bar(fishy_shell_t* shell, uint32_t size, uint16_t current, uint16_t total) {
     fishy_term_t* term = shell->term;
@@ -167,8 +169,8 @@ static void output_put_char(fishy_shell_t* shell, char16_t c) {
 
 static void prompt_insert(fishy_shell_t* shell, char c) {
     if (shell->prompt_size >= sizeof(shell->prompt) - 1) {
-        if (shell->term->interface_type == FISHY_INTERFACE_SERIAL) {
-            shell->term->serial_putchar(7); // bell
+        if (shell->term->interface->type == FISHY_INTERFACE_SERIAL) {
+            serial_putchar(shell->term->interface, 7); // bell
         }
         return;
     }
@@ -186,8 +188,8 @@ static void prompt_insert(fishy_shell_t* shell, char c) {
 
 static void prompt_remove(fishy_shell_t* shell) {
     if (shell->prompt_cursor == 0) {
-        if (shell->term->interface_type == FISHY_INTERFACE_SERIAL) {
-            shell->term->serial_putchar(7); // bell
+        if (shell->term->interface->type == FISHY_INTERFACE_SERIAL) {
+            serial_putchar(shell->term->interface, 7); // bell
         }
         return;
     }
@@ -285,6 +287,56 @@ static void draw_prompt(fishy_shell_t* shell) {
     }
 }
 
+static char* split_args(char* str, char** save) {
+    bool inside_quotes = false;
+
+    if (str == NULL) {
+        str = *save;
+        if (str == NULL) {
+            return NULL;
+        }
+    }
+
+    while (*str == ' ') {
+        str++;
+    }
+
+    if (*str == '\0') {
+        *save = NULL;
+        return NULL;
+    }
+
+    char* token = str;
+
+    while (*str != '\0') {
+
+        if (*str == ' ' && !inside_quotes) {
+            *str++ = '\0';
+            *save = str;
+            break;
+        }
+
+        if (*str == '"') {
+            *str = '\0';
+            str++;
+            if (!inside_quotes) {
+                inside_quotes = true;
+                token = str;
+                continue;
+            } else {
+                inside_quotes = false;
+                break;
+            }
+        }
+
+        str++;
+    }
+
+    *save = str;
+
+    return token;
+}
+
 kelp_error_t fishy_shell_putchar(fishy_shell_t* shell, char16_t c) {
     output_put_char(shell, c);
     shell->needs_update = true;
@@ -375,11 +427,11 @@ kelp_error_t fishy_shell_init(fishy_shell_t* shell, fishy_term_t* term) {
     }
 
     shell->needs_update = false;
+    shell->running = true;
     shell->command_callback_list = NULL;
 
     shell->term = term;
     shell->stage = FISHY_SHELL_STARTUP;
-    fishy_term_init(term);
 
     return KELP_OK;
 }
@@ -414,7 +466,7 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
             shell->ticks++;
 
             uint8_t input = '\0';
-            while (shell->stage == FISHY_SHELL_PROMPT && term->getchar(&input) == KELP_OK) {
+            while (shell->stage == FISHY_SHELL_PROMPT && serial_getchar(shell->term->interface, &input) == KELP_OK) {
                 handle_input(shell, input);
                 shell->needs_update = true;
             }
@@ -439,24 +491,26 @@ kelp_error_t fishy_shell_update(fishy_shell_t* shell) {
         case FISHY_SHELL_EXECUTE:
             const char* delimiters = " \t\n";
             char* s = shell->prompt;
+            char* save;
+            bool inside_quotes = false;
 
-            char* command_name = strtok(s, delimiters);
+            char* command_name = split_args(s, &save);
 
             char* arguments[16];
             int count = 0;
 
-            char* argument = strtok(NULL, delimiters);
+            char* argument = split_args(NULL, &save);
             while (argument != NULL && count < 16) {
                 arguments[count++] = argument;
-                argument = strtok(NULL, delimiters);
+                argument = split_args(NULL, &save);
             }
 
             fishy_command_t* command = shell->command_callback_list;
             while (command != NULL) {
                 if (strcmp(command->name, command_name) == 0) {
+                    shell->stage = FISHY_SHELL_PROMPT;
                     command->callback(shell, count, arguments);
                     clear_and_reset_input(shell);
-                    shell->stage = FISHY_SHELL_PROMPT;
                     return KELP_OK;
                 }
                 command = command->next;

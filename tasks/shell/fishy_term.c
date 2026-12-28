@@ -11,8 +11,58 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "channel.h"
+#include "com_channel_protocol.h"
 #include "scheduler.h"
+#include "shell.h"
 #include "hardware/gpio.h"
+
+kelp_error_t serial_putchar(fishy_interface_t* interface, char c) {
+    kelp_error_t error;
+
+    task_sleep_us(25);
+
+    interface->out_buffer[interface->out_buffer_index++] = c;
+    if (interface->out_buffer_index < sizeof(interface->out_buffer) || c == '\n') {
+        return KELP_OK;
+    }
+
+    uint32_t len = interface->out_buffer_index;
+    interface->out_buffer_index = 0;
+
+    uint16_t channel_id = 0;
+    error = com_channel_request_blocking(interface->out_pid, true, &channel_id);
+    KELP_RETURN_ON_ERROR(error);
+
+    error = com_send_char_array_blocking(channel_id, interface->out_buffer, len, REASON_FISHY_OUTPUT);
+    KELP_RETURN_ON_ERROR(error);
+
+    return KELP_OK;
+}
+
+kelp_error_t serial_getchar(fishy_interface_t* interface, char* c) {
+    uint16_t channel_id = 0;
+    kelp_error_t error = com_channel_request_blocking(interface->in_pid, true, &channel_id);
+    KELP_RETURN_ON_ERROR(error);
+
+    error = com_send_request_blocking(channel_id, REASON_FISHY_INPUT);
+    KELP_RETURN_ON_ERROR(error);
+
+    kelp_error_t service_error;
+    error = com_check_for_error_blocking(channel_id, &service_error);
+    KELP_RETURN_ON_ERROR(error);
+    KELP_RETURN_ON_ERROR(service_error);
+
+    uint16_t reason;
+    error = com_get_char_blocking(channel_id, c, &reason);
+    KELP_RETURN_ON_ERROR(error);
+
+    if (reason != REASON_FISHY_INPUT) {
+        return KELP_WRONG_REASON;
+    }
+
+    return KELP_OK;
+}
 
 static void move_start_next_row(fishy_term_t* term) {
     // determine which row we are in
@@ -146,23 +196,27 @@ static kelp_error_t set_size(fishy_term_t* term, uint32_t width, uint32_t height
     return KELP_OK;
 }
 
-kelp_error_t fishy_term_init(fishy_term_t* term) {
+kelp_error_t fishy_interface_clear(fishy_interface_t* interface) {
+    interface->in_use = false;
+    interface->in_pid = 0;
+    interface->out_pid = 0;
+    interface->out_buffer_index = 0;
+    return KELP_OK;
+}
+
+kelp_error_t fishy_term_init(fishy_term_t* term, fishy_interface_t* interface) {
     FAIL_IF_NULL(term);
 
     FISHY_DEBUG("Initializing fiSHy terminal!");
-
-    if (term->interface_type == FISHY_INTERFACE_SERIAL) {
-        FAIL_IF_NULL(term->serial_putchar);
-    }
-    if (term->interface_type == FISHY_INTERFACE_DISPLAY) {
-        FAIL_IF_NULL(term->display_putchar);
-    }
 
     term->buffer = NULL;
     term->hash_buffer = NULL;
     term->printf_buffer_size = 512;
     term->printf_buffer = malloc(term->printf_buffer_size);
     term->current_line = 0;
+    term->interface = interface;
+    term->interface->in_use = true;
+    term->interface->out_buffer_index = 0;
 
     if (!term->printf_buffer) {
         return KELP_MEMORY;
@@ -202,8 +256,9 @@ kelp_error_t fishy_term_move(fishy_term_t* term, uint32_t x, uint32_t y) {
 
 kelp_error_t fishy_term_flush(fishy_term_t* term) {
     FAIL_IF_NULL(term);
+    fishy_interface_t* interface = term->interface;
 
-    if (term->interface_type == FISHY_INTERFACE_SERIAL) {
+    if (interface->type == FISHY_INTERFACE_SERIAL) {
 
         for (uint32_t y = 0; y < term->height; y++) {
 
@@ -211,13 +266,13 @@ kelp_error_t fishy_term_flush(fishy_term_t* term) {
             if (current_row_hash != term->hash_buffer[y]) {
                 // move to line
                 while (term->current_line > y) {
-                    term->serial_putchar(0x1B);
-                    term->serial_putchar(0x4D); // go up one line
+                    serial_putchar(interface, 0x1B);
+                    serial_putchar(interface, 0x4D); // go up one line
                     term->current_line--;
                 }
                 while (term->current_line < y) {
-                    term->serial_putchar('\r');
-                    term->serial_putchar('\n');
+                    serial_putchar(interface, '\r');
+                    serial_putchar(interface, '\n');
                     term->current_line++;
                 }
 
@@ -228,11 +283,11 @@ kelp_error_t fishy_term_flush(fishy_term_t* term) {
                     uint32_t len;
                     char16_t_to_utf8(term->buffer[y * term->width + x], utf8, &len);
                     for (uint32_t k = 0; k < len; k++) {
-                        term->serial_putchar(utf8[k]);
+                        serial_putchar(interface, utf8[k]);
                     }
                 }
-                term->serial_putchar('\r');
-                term->serial_putchar('\n');
+                serial_putchar(interface, '\r');
+                serial_putchar(interface, '\n');
                 term->current_line++;
             }
         }

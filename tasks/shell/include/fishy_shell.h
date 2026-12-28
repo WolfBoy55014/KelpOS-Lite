@@ -28,6 +28,7 @@ typedef enum {
 } fishy_shell_stage_t;
 
 struct fishy_shell {
+    bool running;
     fishy_term_t* term;
     bool force_ASCII;
     bool needs_update;

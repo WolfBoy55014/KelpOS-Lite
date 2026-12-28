@@ -38,12 +38,12 @@
 
 #include "error_codes.h"
 
-struct block_device_t {
+typedef struct {
     uint32_t driver_pid;
     uint32_t block_size;
     uint32_t block_count;
     uint32_t size;
-};
+} block_device_t;
 
 kelp_error_t kelp_block_mount_device(uint8_t* device_id, uint32_t block_size, uint32_t block_count);
 

@@ -28,11 +28,16 @@ typedef uint16_t char16_t;
 typedef enum {
     FISHY_INTERFACE_SERIAL,
     FISHY_INTERFACE_DISPLAY,
-} fishy_interface_t;
+} fishy_interface_type_t;
 
-typedef kelp_error_t (*fishy_term_serial_putchar_fn)(uint8_t c);
-typedef kelp_error_t (*fishy_term_display_putchar_fn)(uint8_t c, uint32_t x, uint32_t y);
-typedef kelp_error_t (*fishy_term_getchar_fn)(uint8_t* c);
+typedef struct {
+    bool in_use;
+    fishy_interface_type_t type;
+    uint32_t out_pid;
+    uint32_t in_pid;
+    char out_buffer[64];
+    uint32_t out_buffer_index;
+} fishy_interface_t;
 
 typedef struct {
     uint32_t height;
@@ -40,21 +45,16 @@ typedef struct {
     char16_t* buffer;
     uint32_t buffer_size;
     uint32_t cursor_pose;
-    uint32_t* hash_buffer;
+    uint32_t* hash_buffer; // TODO combine with display buffer
     char* printf_buffer;
     uint32_t printf_buffer_size;
-    bool flush_on_write;
-    bool do_partial_updates;
     uint32_t current_line;
-    fishy_interface_t interface_type;
-    union {
-        fishy_term_serial_putchar_fn serial_putchar;
-        fishy_term_display_putchar_fn display_putchar;
-    };
-    fishy_term_getchar_fn getchar;
+    fishy_interface_t* interface;
 } fishy_term_t;
 
-kelp_error_t fishy_term_init(fishy_term_t* term);
+kelp_error_t fishy_interface_clear(fishy_interface_t* interface);
+
+kelp_error_t fishy_term_init(fishy_term_t* term, fishy_interface_t* interface);
 kelp_error_t fishy_term_deinit(fishy_term_t* term);
 
 kelp_error_t fishy_term_resize(fishy_term_t* term, uint32_t width, uint32_t height);

@@ -12,11 +12,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-struct sd_driver_details_t {
+typedef struct {
     bool initialized;
     uint32_t block_count;
     uint32_t size;
-};
+} sd_driver_details_t;
 
 void kelp_task_sd_card_driver(uint32_t pid, uint32_t* signals, char* args);
 

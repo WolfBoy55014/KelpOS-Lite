@@ -16,7 +16,7 @@
 #include "error_codes.h"
 
 static int16_t device_id_2_sd_id[BLOCK_SERVICE_MAX_DEVICES];
-static struct sd_driver_details_t sd_driver_details[SD_CARD_MAX_DEVICES];
+static sd_driver_details_t sd_driver_details[SD_CARD_MAX_DEVICES];
 
 static int16_t sd_id_2_device_id(uint8_t sd_id) {
     for (uint8_t device_id = 0; device_id < BLOCK_SERVICE_MAX_DEVICES; device_id++) {
@@ -32,7 +32,7 @@ static uint32_t sd_bound_count(uint8_t sd_id, uint32_t start, uint32_t count) {
     if (sd_id >= SD_CARD_MAX_DEVICES) {
         return 0;
     }
-    struct sd_driver_details_t* details = &sd_driver_details[sd_id];
+    sd_driver_details_t* details = &sd_driver_details[sd_id];
 
     // Clamp start to valid range
     if (start >= details->block_count) {
@@ -199,7 +199,7 @@ void kelp_task_sd_card_driver(uint32_t pid, uint32_t* signals, char* args) {
 
             for (uint8_t id = 0; id < SD_CARD_MAX_DEVICES; id++) {
                 sd_card_t* sd_card_p = sd_get_by_num(id);
-                struct sd_driver_details_t* details = &sd_driver_details[id];
+                sd_driver_details_t* details = &sd_driver_details[id];
                 if (!sd_card_p) {
                     return;
                 }

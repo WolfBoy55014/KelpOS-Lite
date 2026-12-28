@@ -15,7 +15,7 @@
 #include "kernel_config.h"
 #include "hardware/gpio.h"
 
-static struct block_device_t block_devices[BLOCK_SERVICE_MAX_DEVICES];
+static block_device_t block_devices[BLOCK_SERVICE_MAX_DEVICES];
 
 // Extract a 32-bit big-endian value from a buffer
 static inline uint32_t get_uint32_be(const char* data) {
@@ -280,7 +280,7 @@ kelp_error_t kelp_block_write_bytes(uint8_t device_id, const uint8_t* buffer, ui
     return KELP_OK;
 }
 
-static kelp_error_t kelp_block_reset_device(struct block_device_t* driver) {
+static kelp_error_t kelp_block_reset_device(block_device_t* driver) {
     driver->driver_pid = 0;
     driver->block_size = 0;
     driver->block_count = 0;
@@ -290,7 +290,7 @@ static kelp_error_t kelp_block_reset_device(struct block_device_t* driver) {
 
 static kelp_error_t kelp_block_add_device(uint8_t* device_id, uint32_t pid, uint32_t block_size, uint32_t block_count) {
     for (uint8_t bd = 0; bd < BLOCK_SERVICE_MAX_DEVICES; bd++) {
-        struct block_device_t* device = &block_devices[bd];
+        block_device_t* device = &block_devices[bd];
         if (device->driver_pid == 0) {
             device->driver_pid = pid;
             device->block_size = block_size;
@@ -304,7 +304,7 @@ static kelp_error_t kelp_block_add_device(uint8_t* device_id, uint32_t pid, uint
 }
 
 static kelp_error_t kelp_block_remove_device(uint32_t pid, uint8_t device_id) {
-    struct block_device_t* driver = &block_devices[device_id];
+    block_device_t* driver = &block_devices[device_id];
     if (driver->driver_pid == pid) {
         kelp_block_reset_device(driver);
         return KELP_OK;
@@ -343,7 +343,7 @@ static kelp_error_t kelp_block_handle_unmount_request(uint16_t channel_id, uint8
 }
 
 static kelp_error_t kelp_block_handle_driver_pid_request(uint16_t channel_id, uint8_t device_id) {
-    struct block_device_t* device = &block_devices[device_id];
+    block_device_t* device = &block_devices[device_id];
 
     uint32_t driver_pid = 0;
     if (device->block_count > 0) {
@@ -362,7 +362,7 @@ static kelp_error_t kelp_block_handle_read_request(uint16_t channel_id, char* da
         return KELP_INVALID;
     }
 
-    struct block_device_t* block_driver = &block_devices[device_id];
+    block_device_t* block_driver = &block_devices[device_id];
     uint32_t count = get_uint32_be(&data[5]);
     uint32_t return_buffer_size = count * block_driver->block_size;
     uint32_t driver_pid = block_driver->driver_pid;
@@ -411,7 +411,7 @@ static kelp_error_t kelp_block_handle_write_request(uint16_t channel_id, char* d
         return KELP_INVALID;
     }
 
-    struct block_device_t* block_driver = &block_devices[device_id];
+    block_device_t* block_driver = &block_devices[device_id];
     uint32_t count = get_uint32_be(&data[5]);
     uint32_t buffer_size = count * block_driver->block_size;
     uint32_t driver_pid = block_driver->driver_pid;
@@ -483,7 +483,7 @@ void kelp_task_block_service(uint32_t pid, uint32_t* signals, char* args) {
 #endif
 
     for (uint32_t i = 0; i < BLOCK_SERVICE_MAX_DEVICES; i++) {
-        struct block_device_t* device = &block_devices[i];
+        block_device_t* device = &block_devices[i];
         kelp_block_reset_device(device);
     }
 
