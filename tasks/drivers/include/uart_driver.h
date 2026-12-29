@@ -13,8 +13,8 @@
 #define UART_DRIVER_PID 101
 
 #define REASON_SERIAL_PUTCHAR 16873
-#define REASON_SERIAL_PUTSTR 30689
-#define REASON_SERIAL_GETCHAR 14932
+#define REASON_SERIAL_PUTSTR 50929
+#define REASON_SERIAL_GETCHAR 56672
 #define REASON_SERIAL_GETSTR 55114
 
 void kelp_uart_driver(uint32_t pid, uint32_t* signals, char* args);

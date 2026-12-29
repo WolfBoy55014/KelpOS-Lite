@@ -58,6 +58,12 @@ fishy_command_t command_echo = {
     .help = "Prints the arguments to the terminal"
 };
 
+static fishy_command_t* commands[3] = {
+    &command_clear,
+    &command_help,
+    &command_echo
+};
+
 kelp_error_t fishy_register_driver_in() {
     uint16_t channel_id = 0;
     kelp_error_t error = com_channel_request_blocking(KELP_SHELL_PID, true, &channel_id);
@@ -118,20 +124,29 @@ static void handle_driver_registration(uint32_t pid, uint32_t data, bool in, boo
 
         if (in && out) {
             if (interface->in_pid == 0 && interface->out_pid == 0) {
-                interface->type = packet.type;
                 interface->in_pid = pid;
                 interface->out_pid = pid;
+
+                shells[i].force_ASCII = packet.force_ascii;
+                interface->type = packet.type;
+                interface->max_width = packet.max_width;
+                interface->max_height = packet.max_height;
                 break;
             }
-            break; // do not split drivers
+            continue; // do not split drivers
         }
 
         if (in && interface->in_pid == 0) {
             interface->in_pid = pid;
-            break;
+            return;
         }
         if (out && interface->out_pid == 0) {
             interface->out_pid = pid;
+
+            shells[i].force_ASCII = packet.force_ascii;
+            interface->type = packet.type;
+            interface->max_width = packet.max_width;
+            interface->max_height = packet.max_height;
             break;
         }
     }
@@ -142,10 +157,13 @@ static void handle_driver_registration(uint32_t pid, uint32_t data, bool in, boo
                 return;
             if (fishy_shell_init(&shells[i], &terms[i]) != KELP_OK)
                 return;
+            fishy_term_resize(&terms[i], interface->max_width, interface->max_height);
+
+            for (uint32_t j = 0; j < count_of(commands); j++) {
+                fishy_register_command(&shells[i], commands[j]);
+            }
+
             interface->in_use = true;
-            interface->type = packet.type;
-            shells[i].force_ASCII = packet.force_ascii;
-            fishy_term_resize(&terms[i], packet.max_height, packet.max_width);
         }
     }
 
@@ -175,7 +193,6 @@ void kelp_task_shell(uint32_t pid, uint32_t* signals, char* args) {
 
         for (uint32_t i = 0; i < FISHY_MAX_SHELLS; i++) {
             if (shells[i].running) {
-                printf("Updating shell %lu\n", i);
                 fishy_shell_update(&shells[i]);
             }
         }

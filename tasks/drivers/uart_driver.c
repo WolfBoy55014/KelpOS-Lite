@@ -162,7 +162,6 @@ void kelp_uart_driver(uint32_t pid, uint32_t* signals, char* args) {
             l = 0;
         }
 
-        uint32_t irqs = save_and_disable_interrupts();
         // check for outbound characters
         while (!ring_buffer_empty(&outbound_buffer)) {
             uint8_t c;
@@ -173,7 +172,6 @@ void kelp_uart_driver(uint32_t pid, uint32_t* signals, char* args) {
             }
 
             uart_putc_raw(uart1, c);
-            restore_interrupts(irqs);
         }
 
         // check for inbound characters
@@ -183,11 +181,10 @@ void kelp_uart_driver(uint32_t pid, uint32_t* signals, char* args) {
             ring_buffer_push(&inbound_buffer, c);
 
             if (!registered_with_fishy) {
-                fishy_register_driver_in_out(FISHY_INTERFACE_SERIAL, 80, 24, false);
+                fishy_register_driver_in_out(FISHY_INTERFACE_SERIAL, 24, 80, false);
                 registered_with_fishy = true;
             }
         }
-        restore_interrupts(irqs);
 
         // get connected channels
         uint16_t channel_ids[NUM_CHANNELS];

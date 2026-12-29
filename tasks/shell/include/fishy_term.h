@@ -37,6 +37,8 @@ typedef struct {
     uint32_t in_pid;
     char out_buffer[64];
     uint32_t out_buffer_index;
+    uint32_t max_width;
+    uint32_t max_height;
 } fishy_interface_t;
 
 typedef struct {
