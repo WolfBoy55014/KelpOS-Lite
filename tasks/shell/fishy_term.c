@@ -20,12 +20,12 @@
 kelp_error_t serial_putchar(fishy_interface_t* interface, char c) {
     kelp_error_t error;
 
-    task_sleep_us(25);
-
     interface->out_buffer[interface->out_buffer_index++] = c;
     if (interface->out_buffer_index < sizeof(interface->out_buffer) && c != '\n') {
         return KELP_OK;
     }
+
+    task_yield();
 
     uint32_t len = interface->out_buffer_index;
     interface->out_buffer_index = 0;

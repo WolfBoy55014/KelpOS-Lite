@@ -70,6 +70,8 @@ add_subdirectory(tasks/applications/utility/)
 pico_enable_stdio_uart(KelpOS-Lite 1)
 pico_enable_stdio_usb(KelpOS-Lite 0)
 
+# add_compile_definitions(PICO_USE_FASTEST_SUPPORTED_CLOCK=1)
+
 # Add the standard library to the build
 target_link_libraries(KelpOS-Lite
         pico_stdlib)

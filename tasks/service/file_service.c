@@ -1648,6 +1648,6 @@ void kelp_task_file_service(uint32_t pid, uint32_t* signals, char* args) {
 
         l++;
 
-        task_sleep_us(250);
+        task_wait_channels(0xFFFFFFFF, 0, 100);
     }
 }

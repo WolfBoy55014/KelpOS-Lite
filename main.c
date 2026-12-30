@@ -301,7 +301,7 @@ static uint8_t rx_buffer[BUFFER_SIZE];
 // Sender task
 void channel_sender_task(uint32_t pid, uint32_t* signals, char* args) {
     uint16_t channel_id = 0;
-    kelp_error_t error = com_channel_request_blocking(pid + 1, false, &channel_id);
+    kelp_error_t error = com_channel_request_blocking(pid + 1, true, &channel_id);
     if (error != KELP_OK) {
         printf("Error requesting channel id: %ld\n", error);
         return;
@@ -310,9 +310,9 @@ void channel_sender_task(uint32_t pid, uint32_t* signals, char* args) {
     uint32_t start_us = time_us_32();
 
     printf("Channel speed test on channel %u\n", channel_id);
-    printf("Sending 1000 x 4096 byte messages\n\n");
+    printf("Sending 5000 x 4096 byte messages\n\n");
 
-    for (uint32_t i = 0; i < 1000; i++) {
+    for (uint32_t i = 0; i < 5000; i++) {
         // Fill data
         for (uint32_t b = 0; b < TEST_DATA_SIZE; b++) {
             tx_buffer[b] = (uint8_t)(b & 0xFF);
@@ -355,7 +355,7 @@ void channel_receiver_task(uint32_t pid, uint32_t* signals, char* args) {
     uint32_t total_recv = 0;
     uint32_t start_us = time_us_32();
 
-    for (uint32_t i = 0; i < 1000; i++) {
+    for (uint32_t i = 0; i < 5000; i++) {
         uint32_t data_size = 0;
         uint16_t reason = 0;
         // Receive using array protocol (reads 7-byte header + data)
@@ -373,6 +373,7 @@ void channel_receiver_task(uint32_t pid, uint32_t* signals, char* args) {
     uint32_t duration_us = end_us - start_us;
     if (duration_us > 0) {
         float throughput = (float)total_recv / (duration_us / 1000000.0f);
+        task_sleep_ms(5);
         printf("Receiver: %lu bytes in %lu us (%.2f KB/s, %.2f MB/s)\n",
                total_recv, duration_us,
                throughput / 1024.0f,
@@ -843,8 +844,8 @@ void test_file_service_task(uint32_t pid, uint32_t* signals, char* args) {
 // Create the test
 void channel_speed_test_task(uint32_t pid, uint32_t* signals, char* args) {
     task_sleep_ms(2000);
-    task_add(channel_sender_task, 14, 89);
-    task_add(channel_receiver_task, 15, 89);
+    task_add(channel_sender_task, 14, 87);
+    task_add(channel_receiver_task, 15, 87);
 }
 
 void system_task(uint32_t pid, uint32_t* signals, char* args) {
