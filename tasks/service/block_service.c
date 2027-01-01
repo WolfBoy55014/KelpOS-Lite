@@ -471,8 +471,7 @@ static kelp_error_t kelp_block_handle_write_request(uint16_t channel_id, char* d
     return com_send_uint32_blocking(channel_id, response, REASON_BLOCK_WRITE_BYTES);
 }
 
-void kelp_task_block_service(uint32_t pid, uint32_t* signals, char* args) {
-    task_request_stack(256);
+void kelp_task_block_service(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
 
     uint32_t l = 0;
 

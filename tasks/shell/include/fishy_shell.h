@@ -6,6 +6,7 @@
 #define FISHY_SHELL_H
 #include "error_codes.h"
 #include "fishy_term.h"
+#include "scheduler.h"
 
 typedef struct fishy_shell fishy_shell_t;
 typedef struct fishy_command fishy_command_t;
@@ -14,6 +15,9 @@ typedef kelp_error_t (*fishy_command_callback_fn)(fishy_shell_t*, uint32_t argc,
 struct fishy_command {
     const char* name;
     fishy_command_callback_fn callback;
+    task_function_t* task;
+    uint32_t pid;
+    uint8_t priority;
     const char* help;
     fishy_command_t* next;
 };

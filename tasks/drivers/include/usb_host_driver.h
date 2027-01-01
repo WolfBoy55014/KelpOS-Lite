@@ -55,6 +55,6 @@ struct usb_keyboard_t {
     hid_keyboard_report_t last_report;
 };
 
-void kelp_task_usb_host_driver(uint32_t pid, uint32_t* signals, char* args);
+void kelp_task_usb_host_driver(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc);
 
 #endif //KELPOS_LITE_USB_MSC_DRIVER_H

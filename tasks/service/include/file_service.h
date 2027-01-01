@@ -290,6 +290,6 @@ kelp_error_t kelp_fs_dir_seek(uint32_t handle, int32_t offset);
 kelp_error_t kelp_fs_dir_tell(uint32_t handle, int32_t* pos);
 
 // file service task
-void kelp_task_file_service(uint32_t pid, uint32_t* signals, char* args);
+void kelp_task_file_service(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc);
 
 #endif //KELPOS_LITE_FILE_SERVICE_H

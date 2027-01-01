@@ -17,7 +17,7 @@
 #define REASON_SERIAL_GETCHAR 56672
 #define REASON_SERIAL_GETSTR 55114
 
-void kelp_uart_driver(uint32_t pid, uint32_t* signals, char* args);
+void kelp_uart_driver(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc);
 
 kelp_error_t kelp_uart_putchar(char c);
 

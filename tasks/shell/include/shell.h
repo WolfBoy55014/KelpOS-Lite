@@ -46,6 +46,6 @@ kelp_error_t fishy_register_driver_out(fishy_interface_type_t type, uint32_t max
 
 kelp_error_t fishy_register_driver_in_out(fishy_interface_type_t type, uint32_t max_height, uint32_t max_width, bool force_ascii);
 
-void kelp_task_shell(uint32_t pid, uint32_t* signals, char* args);
+void kelp_task_shell(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc);
 
 #endif //KELPOS_LITE_SHELL_H

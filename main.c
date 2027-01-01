@@ -17,7 +17,7 @@
 #include "shell.h"
 #include "usb_host_driver.h"
 
-void monitor_task(uint32_t pid, uint32_t* signals, char* args) {
+void monitor_task(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
     const uint8_t length = 20;
 
     while (true) {
@@ -49,7 +49,7 @@ void monitor_task(uint32_t pid, uint32_t* signals, char* args) {
                 continue;
             }
 
-            printf("Task %lu: [", task->id);
+            printf("Task %lu: [", task->pid);
 
             uint8_t usage = task->cpu_usage;
             for (int u = 0; u < 100; u += 100 / length) {
@@ -72,7 +72,7 @@ void monitor_task(uint32_t pid, uint32_t* signals, char* args) {
                 continue;
             }
 
-            printf("Task %lu: [", task->id);
+            printf("Task %lu: [", task->pid);
 
             uint8_t usage = task->stack_usage;
             for (int u = 0; u < 100; u += 100 / length) {
@@ -98,13 +98,13 @@ uint32_t use_stack(uint32_t i) {
     return ++o;
 }
 
-void use_stack_task(uint32_t pid, uint32_t* signals, char* args) {
+void use_stack_task(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
     uint32_t v = 0;
     v = use_stack(0);
     printf("%lu\n", v);
 }
 
-void disk_speed_task(uint32_t pid, uint32_t* signals, char* args) {
+void disk_speed_task(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
 
     task_sleep_ms(5000);
 
@@ -148,8 +148,7 @@ void disk_speed_task(uint32_t pid, uint32_t* signals, char* args) {
     }
 }
 
-void disk_write_task(uint32_t pid, uint32_t* signals, char* args) {
-    task_request_stack(4096);
+void disk_write_task(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
     task_sleep_ms(5000);
 
     printf("Starting Write Test\n");
@@ -247,8 +246,7 @@ void disk_write_task(uint32_t pid, uint32_t* signals, char* args) {
     }
 }
 
-void nullfs_format_task(uint32_t pid, uint32_t* signals, char* args) {
-    task_request_stack(4096);
+void nullfs_format_task(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
     task_sleep_ms(5000);
 
     printf("Writing Magic for NullFS\n");
@@ -299,7 +297,7 @@ static uint8_t tx_buffer[BUFFER_SIZE];
 static uint8_t rx_buffer[BUFFER_SIZE];
 
 // Sender task
-void channel_sender_task(uint32_t pid, uint32_t* signals, char* args) {
+void channel_sender_task(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
     uint16_t channel_id = 0;
     kelp_error_t error = com_channel_request_blocking(pid + 1, true, &channel_id);
     if (error != KELP_OK) {
@@ -341,7 +339,7 @@ void channel_sender_task(uint32_t pid, uint32_t* signals, char* args) {
 }
 
 // Receiver task
-void channel_receiver_task(uint32_t pid, uint32_t* signals, char* args) {
+void channel_receiver_task(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
     task_sleep_ms(20);
     uint16_t channel_ids[NUM_CHANNELS];
     uint16_t num_channels = 0;
@@ -799,7 +797,7 @@ static void test_file_rdwr(void) {
     kelp_fs_remove("/0/test_rdwr.txt");
 }
 
-void test_file_service_task(uint32_t pid, uint32_t* signals, char* args) {
+void test_file_service_task(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
     task_sleep_ms(5000);
     printf("\n========================================\n");
     printf("  FILE SERVICE TEST SUITE\n");
@@ -842,27 +840,25 @@ void test_file_service_task(uint32_t pid, uint32_t* signals, char* args) {
 }
 
 // Create the test
-void channel_speed_test_task(uint32_t pid, uint32_t* signals, char* args) {
+void channel_speed_test_task(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
     task_sleep_ms(2000);
-    task_add(channel_sender_task, 14, 87);
-    task_add(channel_receiver_task, 15, 87);
+    task_add(channel_sender_task, 14, 1024, 87);
+    task_add(channel_receiver_task, 15, 1024, 87);
 }
 
-void system_task(uint32_t pid, uint32_t* signals, char* args) {
-    task_request_stack(512);
+void system_task(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
 
     // start services
-    // task_add(kelp_task_text_service, TEXT_SERVICE_PID, 88);
-    task_add(kelp_task_block_service, BLOCK_SERVICE_PID, 89);
-    task_add(kelp_task_file_service, FILE_SERVICE_PID, 89);
+    task_add(kelp_task_block_service, BLOCK_SERVICE_PID, 1024, 89);
+    task_add(kelp_task_file_service, FILE_SERVICE_PID, 2048, 89);
 
     // start drivers
-    task_add(kelp_uart_driver, UART_DRIVER_PID, 89);
-    task_add(kelp_task_sd_card_driver, SD_CARD_DRIVER_PID, 89);
-    task_add(kelp_task_usb_host_driver, USB_HOST_DRIVER_PID, 89);
+    task_add(kelp_uart_driver, UART_DRIVER_PID, 1024, 89);
+    task_add(kelp_task_sd_card_driver, SD_CARD_DRIVER_PID, 2048, 89);
+    task_add(kelp_task_usb_host_driver, USB_HOST_DRIVER_PID, 2048, 89);
 
     // start shell
-    task_add(kelp_task_shell, KELP_SHELL_PID, 87);
+    task_add(kelp_task_shell, KELP_SHELL_PID, 1024, 87);
 
     // task_add(disk_speed_task, 12, 88);
 
@@ -914,8 +910,8 @@ void system_task(uint32_t pid, uint32_t* signals, char* args) {
 int main() {
     stdio_init_all();
 
-    task_add(system_task, 10, 255);
-    // task_add(monitor_task, 11, 88);
+    task_add(system_task, 10, 1024, 255);
+    // task_add(monitor_task, 11, 1024, 88);
 
     kernel_start();
 

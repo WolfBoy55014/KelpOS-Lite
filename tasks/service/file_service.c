@@ -1423,8 +1423,7 @@ static void kelp_fs_init_plugins() {
     kelp_fs_manager.num_plugins = 2;
 }
 
-void kelp_task_file_service(uint32_t pid, uint32_t* signals, char* args) {
-    task_request_stack(512);
+void kelp_task_file_service(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
 
     uint32_t l = 0;
 

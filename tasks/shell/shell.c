@@ -171,7 +171,7 @@ static void handle_driver_registration(uint32_t pid, uint32_t data, bool in, boo
     // then the instance can either be stopped or allowed to continue, depending on which driver stopped.
 }
 
-void kelp_task_shell(uint32_t pid, uint32_t* signals, char* args) {
+void kelp_task_shell(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
     uint32_t l = 0;
 
     // zero values that need to be zero

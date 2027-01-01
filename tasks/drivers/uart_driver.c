@@ -127,8 +127,7 @@ static kelp_error_t handle_kelp_uart_getstr(uint16_t channel_id, uint32_t size) 
     return com_send_char_array_blocking(channel_id, str, size, REASON_SERIAL_GETSTR);
 }
 
-void kelp_uart_driver(uint32_t pid, uint32_t* signals, char* args) {
-    task_request_stack(256);
+void kelp_uart_driver(uint32_t pid, uint32_t* signals, char** argv, uint32_t argc) {
 
     gpio_set_function(4, UART_FUNCSEL_NUM(uart1, 4));
     gpio_set_function(5, UART_FUNCSEL_NUM(uart1, 5));
